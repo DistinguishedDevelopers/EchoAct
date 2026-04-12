@@ -12,10 +12,18 @@
 
 EchoAct is a native macOS menu bar app that transcribes your voice directly on your device. No audio ever leaves your Mac.
 
+## Speech Engines
+
+| Engine | Backend | Requires |
+|--------|---------|----------|
+| **Parakeet TDT v3** | [FluidAudio](https://github.com/FluidInference/FluidAudio) on Neural Engine | Apple Silicon |
+| **Apple Speech** | Built-in SFSpeechRecognizer | Any Mac |
+| **API Provider** | OpenAI Whisper, AssemblyAI, or compatible | Internet |
+
 ## Features
 
 - **Push-to-talk & toggle** — start dictating with a hotkey, stop when you're done
-- **Multiple speech engines** — choose between Parakeet TDT v3 (Neural Engine, Apple Silicon only), Apple Speech (built-in, works on all Macs), or a remote API provider
+- **Multiple speech engines** — Parakeet TDT v3 via [FluidAudio](https://github.com/FluidInference/FluidAudio) (Neural Engine), Apple Speech (built-in), or a remote API
 - **Custom actions** — define your own LLM prompts to fix grammar, translate, summarize, or anything else
 - **On-device Apple Translation** — translate dictated text without an internet connection (requires macOS 26+)
 - **LLM providers** — connect OpenAI, Ollama, or any OpenAI-compatible API
