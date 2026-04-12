@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: macos-26
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Import Developer ID certificate
+        uses: Apple-Actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.DEVELOPER_ID_P12 }}
+          p12-password: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+
+      - name: Build & Archive
+        run: |
+          xcodebuild archive \
+            -project EchoAct.xcodeproj \
+            -scheme Govori \
+            -configuration Release \
+            -archivePath build/EchoAct.xcarchive \
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} \
+            -allowProvisioningUpdates
+
+      - name: Export app
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath build/EchoAct.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist ExportOptions.plist
+
+      - name: Create DMG
+        run: |
+          mkdir -p build/dmg
+          cp -r "build/export/EchoAct.app" build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create \
+            -volname "EchoAct" \
+            -srcfolder build/dmg \
+            -ov -format UDZO \
+            build/EchoAct.dmg
+
+      - name: Notarize DMG
+        run: |
+          xcrun notarytool submit build/EchoAct.dmg \
+            --apple-id "${{ secrets.APPLE_ID }}" \
+            --password "${{ secrets.APPLE_APP_PASSWORD }}" \
+            --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+            --wait
+
+      - name: Staple notarization
+        run: xcrun stapler staple build/EchoAct.dmg
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: EchoAct ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          files: build/EchoAct.dmg
+          generate_release_notes: true

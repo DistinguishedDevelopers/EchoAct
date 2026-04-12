@@ -1,0 +1,621 @@
+import SwiftUI
+import AVFoundation
+#if canImport(Translation)
+import Translation
+#endif
+
+struct OnboardingView: View {
+    var permissions: PermissionService
+    var audio: AudioCaptureService
+    var transcription: TranscriptionService
+    @Bindable var settings: SettingsService
+    let onComplete: () -> Void
+
+    @State private var step = 0
+    @State private var selectedEngine: TranscriptionEngine = .fluidAudio
+    @State private var wantsLLM = false
+    @State private var showProviderSheet = false
+    @State private var llmProvider: LLMProviderConfig?
+    @State private var permissionCheckTimer: Timer?
+    @State private var langPairStatus: LangPairStatus = .unknown
+    @State private var needsDownloadDetail: String?
+    @State private var sourceInstalled: Bool = true
+    @State private var targetInstalled: Bool = true
+    @State private var downloadTrigger: Int = 0
+    @State private var downloadSourceLang: String = "auto"
+    @State private var downloadTargetLang: String = "en"
+    @State private var downloadError: String?
+    @State private var testState: TestState = .idle
+    @State private var testRecordingTask: Task<Void, Never>?
+
+    private enum TestState: Equatable {
+        case idle
+        case recording
+        case sending
+        case success(String)
+        case failure(String)
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Welcome to EchoAct")
+                .font(.largeTitle.bold())
+
+            TabView(selection: $step) {
+                permissionsStep.tag(0)
+                speechEngineStep.tag(1)
+                llmProviderStep.tag(2)
+            }
+            .tabViewStyle(.automatic)
+            .frame(height: 380)
+
+            HStack {
+                if step > 0 {
+                    Button("Back") { step -= 1 }
+                }
+                Spacer()
+                if step < 2 {
+                    Button("Next") { step += 1 }
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Get Started") { completeOnboarding() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canComplete)
+                }
+            }
+        }
+        .padding(32)
+        .frame(width: 540, height: 600)
+        .sheet(isPresented: $showProviderSheet) {
+            ProviderEditSheet(
+                provider: llmProvider ?? LLMProviderConfig(name: "", baseURL: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o")
+            ) { saved in
+                llmProvider = saved
+                showProviderSheet = false
+            }
+        }
+        .modifier(TranslationDownloadModifier(
+            trigger: downloadTrigger,
+            sourceLang: downloadSourceLang,
+            targetLang: downloadTargetLang,
+            onPrepared: {
+                await checkLanguageAvailability()
+            },
+            onError: { error in
+                downloadError = error
+            }
+        ))
+        .task(id: langCheckID) {
+            await checkLanguageAvailability()
+        }
+        .onAppear {
+            permissions.checkAllSync()
+            startPermissionPolling()
+        }
+        .onDisappear {
+            permissionCheckTimer?.invalidate()
+            stopTestRecording()
+        }
+    }
+
+    private func startPermissionPolling() {
+        permissionCheckTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+            Task { @MainActor in
+                permissions.checkAllSync()
+            }
+        }
+    }
+
+    // MARK: - Step 0: Permissions
+
+    private var permissionsStep: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 60))
+                .foregroundStyle(.blue)
+            Text("Permissions")
+                .font(.title2)
+            Text("EchoAct needs these permissions to work properly.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 10) {
+                permissionRow(
+                    icon: "mic.circle.fill",
+                    title: "Microphone",
+                    subtitle: "Required to transcribe your voice",
+                    granted: permissions.microphoneGranted
+                ) {
+                    Task { await permissions.requestMicrophone() }
+                }
+
+                permissionRow(
+                    icon: "accessibility",
+                    title: "Accessibility",
+                    subtitle: "Required to auto-insert text at your cursor",
+                    granted: permissions.accessibilityGranted
+                ) {
+                    permissions.promptAccessibility()
+                }
+            }
+
+            if permissions.microphoneGranted && permissions.accessibilityGranted {
+                Label("All permissions granted", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.callout)
+            }
+        }
+    }
+
+    private func permissionRow(icon: String, title: String, subtitle: String, granted: Bool, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.title2)
+                .frame(width: 32)
+                .foregroundStyle(granted ? .green : .blue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if granted {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.title3)
+            } else {
+                Button("Grant") { action() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(granted ? Color.green.opacity(0.05) : Color.clear)
+        .contentShape(Rectangle())
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(granted ? Color.green.opacity(0.3) : Color.secondary.opacity(0.3), lineWidth: 1)
+        )
+    }
+
+    // MARK: - Step 2: Speech Engine
+
+    private var speechEngineStep: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "waveform.circle.fill")
+                .font(.system(size: 60))
+                .foregroundStyle(.blue)
+            Text("Speech Recognition")
+                .font(.title2)
+            Text("Choose how EchoAct transcribes your voice.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 10) {
+                engineOption(
+                    engine: .appleSpeech,
+                    title: "Apple Speech",
+                    subtitle: "On-device, no download needed. Uses Apple's built-in speech recognition.",
+                    icon: "apple.logo"
+                )
+                engineOption(
+                    engine: .fluidAudio,
+                    title: "Parakeet TDT v3",
+                    subtitle: "Higher accuracy model. One-time download (~600 MB).",
+                    icon: "arrow.down.circle"
+                )
+            }
+
+            if selectedEngine == .fluidAudio {
+                switch transcription.state {
+                case .loading:
+                    ProgressView("Loading model...")
+                case .ready where transcription.activeEngine == .fluidAudio:
+                    Label("Model ready", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                case .error(let msg):
+                    Text(msg)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Button("Retry") {
+                        Task { await transcription.loadModels() }
+                    }
+                default:
+                    EmptyView()
+                }
+            } else {
+                switch transcription.state {
+                case .ready where transcription.activeEngine == .appleSpeech:
+                    Label("Ready", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                case .loading:
+                    ProgressView("Initializing...")
+                case .error(let msg):
+                    Text(msg)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                default:
+                    EmptyView()
+                }
+            }
+
+            if transcription.state == .ready {
+                Divider()
+                engineTestSection
+            }
+        }
+        .task(id: selectedEngine) {
+            await loadSelectedEngine()
+        }
+    }
+
+    private func loadSelectedEngine() async {
+        // Don't reload if already active with the selected engine
+        if transcription.activeEngine == selectedEngine && transcription.state == .ready {
+            return
+        }
+        switch selectedEngine {
+        case .fluidAudio:
+            await transcription.loadModels()
+        case .appleSpeech:
+            await transcription.loadAppleSpeech()
+        case .apiProvider:
+            break // API provider is configured in Settings, not during onboarding
+        }
+    }
+
+    // MARK: - Engine Test
+
+    @ViewBuilder
+    private var engineTestSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Try it out — record a short clip to confirm everything works.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                switch testState {
+                case .idle, .success, .failure:
+                    Button("Record & Test") { startTestRecording() }
+                case .recording:
+                    Button("Stop & Send") { stopTestRecording() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                    AudioLevelView(levels: audio.audioLevelHistory, sensitivity: 10)
+                case .sending:
+                    ProgressView().controlSize(.small)
+                    Text("Transcribing...").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            switch testState {
+            case .success(let text):
+                HStack(alignment: .top, spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(text).font(.caption).textSelection(.enabled)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.green.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            case .failure(let error):
+                HStack(alignment: .top, spacing: 4) {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                    Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.red.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    private func startTestRecording() {
+        testState = .recording
+        let stream = audio.startRecording()
+        testRecordingTask = Task {
+            for await _ in stream { }
+            let buffers = audio.drainBuffers()
+            await processTestBuffers(buffers)
+        }
+    }
+
+    private func stopTestRecording() {
+        audio.stopRecording()
+    }
+
+    @MainActor
+    private func processTestBuffers(_ buffers: [AVAudioPCMBuffer]) async {
+        guard !buffers.isEmpty else {
+            testState = .failure("No audio recorded.")
+            return
+        }
+        testState = .sending
+        do {
+            let result = try await transcription.testLocalTranscription(buffers: buffers)
+            testState = .success(result)
+        } catch {
+            testState = .failure(error.localizedDescription)
+        }
+    }
+
+    private func engineOption(engine: TranscriptionEngine, title: String, subtitle: String, icon: String) -> some View {
+        Button {
+            selectedEngine = engine
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if selectedEngine == engine {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.blue)
+                }
+            }
+            .padding(10)
+            .background(selectedEngine == engine ? Color.accentColor.opacity(0.1) : Color.clear)
+            .contentShape(Rectangle())
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(selectedEngine == engine ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Step 3: LLM Provider & Translation
+
+    private var llmProviderStep: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "brain.head.profile.fill")
+                .font(.system(size: 50))
+                .foregroundStyle(.purple)
+            Text("Translation & Smart Processing")
+                .font(.title2)
+
+            Text("An OpenAI-compatible LLM provider enables Smart Fix, custom actions, and LLM-powered translation.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .font(.callout)
+
+            Toggle("Set up an LLM provider now", isOn: $wantsLLM)
+
+            if wantsLLM {
+                if let provider = llmProvider {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(provider.name).font(.headline)
+                            Text("\(provider.model) · \(provider.baseURL)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button("Edit") { showProviderSheet = true }
+                    }
+                    .padding(8)
+                    .background(Color.green.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    Button("Configure Provider") { showProviderSheet = true }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+
+            Divider()
+
+            VStack(spacing: 6) {
+                Text("Apple Translate")
+                    .font(.headline)
+                Text("Built-in on-device translation, no API needed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 12) {
+                    Picker("From", selection: $settings.translationSourceLanguage) {
+                        Text("Auto-detect").tag("auto")
+                        ForEach(TranslationLanguage.supported) { lang in
+                            Text(lang.name).tag(lang.code)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    Picker("To", selection: $settings.translationTargetLanguage) {
+                        ForEach(TranslationLanguage.supported) { lang in
+                            Text(lang.name).tag(lang.code)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+
+                appleTranslationStatus
+            }
+        }
+    }
+
+    // MARK: - Apple Translation Status
+
+    private var langCheckID: String {
+        "\(settings.translationSourceLanguage)-\(settings.translationTargetLanguage)"
+    }
+
+    @ViewBuilder
+    private var appleTranslationStatus: some View {
+        let sourceName = settings.translationSourceLanguage == "auto"
+            ? "Auto-detect"
+            : TranslationLanguage.name(for: settings.translationSourceLanguage)
+        let targetName = TranslationLanguage.name(for: settings.translationTargetLanguage)
+
+        switch langPairStatus {
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .scaleEffect(0.6)
+                Text("Checking \(sourceName) -> \(targetName)...")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        case .installed:
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.caption)
+                Text("\(sourceName) -> \(targetName) is ready.")
+                    .font(.caption2)
+                    .foregroundStyle(.green)
+            }
+        case .needsDownload:
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.caption)
+                    Text(needsDownloadDetail ?? "\(sourceName) -> \(targetName) needs to be downloaded.")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+                HStack(spacing: 12) {
+                    Button("Download Languages") { triggerDownload() }
+                        .font(.caption2)
+                    Button("Open System Settings") { openTranslationSettings() }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if let downloadError {
+                    Text(downloadError)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                }
+            }
+        case .unsupported:
+            HStack(spacing: 4) {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.red)
+                    .font(.caption)
+                Text("\(sourceName) -> \(targetName) is not supported.")
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+            }
+        case .unavailable:
+            Text("Apple Translation requires macOS 15 or later.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        case .unknown:
+            EmptyView()
+        }
+    }
+
+    private func checkLanguageAvailability() async {
+        langPairStatus = .checking
+        downloadError = nil
+        needsDownloadDetail = nil
+
+        if #available(macOS 15, *) {
+            let availability = LanguageAvailability()
+            let target = Locale.Language(identifier: settings.translationTargetLanguage)
+            let targetName = TranslationLanguage.name(for: settings.translationTargetLanguage)
+
+            let status: LanguageAvailability.Status
+            if settings.translationSourceLanguage == "auto" {
+                status = (try? await availability.status(for: "Hello world", to: target)) ?? .unsupported
+            } else {
+                let source = Locale.Language(identifier: settings.translationSourceLanguage)
+                status = await availability.status(from: source, to: target)
+            }
+
+            switch status {
+            case .installed:
+                langPairStatus = .installed
+            case .supported:
+                langPairStatus = .needsDownload
+                sourceInstalled = true
+                targetInstalled = true
+
+                if settings.translationSourceLanguage != "auto" {
+                    let source = Locale.Language(identifier: settings.translationSourceLanguage)
+                    let sourceName = TranslationLanguage.name(for: settings.translationSourceLanguage)
+                    let english = Locale.Language(identifier: "en")
+
+                    let srcStatus = await availability.status(from: source, to: english)
+                    sourceInstalled = srcStatus == .installed
+
+                    let tgtStatus = await availability.status(from: english, to: target)
+                    targetInstalled = tgtStatus == .installed
+
+                    if !sourceInstalled && !targetInstalled {
+                        needsDownloadDetail = "\(sourceName) and \(targetName) language packs need to be downloaded."
+                    } else if !sourceInstalled {
+                        needsDownloadDetail = "\(sourceName) language pack needs to be downloaded."
+                    } else if !targetInstalled {
+                        needsDownloadDetail = "\(targetName) language pack needs to be downloaded."
+                    }
+                } else {
+                    targetInstalled = false
+                }
+            case .unsupported:
+                langPairStatus = .unsupported
+            @unknown default:
+                langPairStatus = .unsupported
+            }
+        } else {
+            langPairStatus = .unavailable
+        }
+    }
+
+    private func triggerDownload() {
+        downloadError = nil
+        let srcLang = settings.translationSourceLanguage
+        let tgtLang = settings.translationTargetLanguage
+
+        if srcLang == "auto" || (!sourceInstalled && !targetInstalled) {
+            downloadSourceLang = srcLang
+            downloadTargetLang = tgtLang
+        } else if !sourceInstalled {
+            downloadSourceLang = srcLang
+            downloadTargetLang = "en"
+        } else if !targetInstalled {
+            downloadSourceLang = "en"
+            downloadTargetLang = tgtLang
+        } else {
+            downloadSourceLang = srcLang
+            downloadTargetLang = tgtLang
+        }
+
+        downloadTrigger += 1
+    }
+
+    private func openTranslationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: - Completion
+
+    private var canComplete: Bool {
+        permissions.microphoneGranted && transcription.state == .ready
+    }
+
+    private func completeOnboarding() {
+        settings.transcriptionEngine = selectedEngine
+        if wantsLLM, let provider = llmProvider {
+            settings.providers.append(provider)
+            settings.defaultProviderName = provider.name
+            NotificationCenter.default.post(name: NSNotification.Name("LLMProviderChanged"), object: nil)
+        }
+        settings.save()
+        onComplete()
+    }
+}

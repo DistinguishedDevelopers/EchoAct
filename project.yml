@@ -1,0 +1,55 @@
+name: Govori
+options:
+  bundleIdPrefix: com.govori
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+  minimumXcodeGenVersion: "2.38"
+
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio.git
+    from: "0.12.0"
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle.git
+    from: "2.6.0"
+
+targets:
+  Govori:
+    type: application
+    platform: macOS
+    sources:
+      - Govori
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        PRODUCT_BUNDLE_IDENTIFIER: com.govori.app
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Govori/App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Govori/Resources/Govori.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
+    dependencies:
+      - package: FluidAudio
+      - package: Sparkle
+    info:
+      path: Govori/App/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleName: Govori
+        CFBundleDisplayName: Govori
+        NSMicrophoneUsageDescription: "Govori needs microphone access for voice dictation."
+        NSAppleEventsUsageDescription: "Govori needs automation access for text insertion."
+
+  GovoriTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - GovoriTests
+    dependencies:
+      - target: Govori
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
