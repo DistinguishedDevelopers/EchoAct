@@ -37,10 +37,10 @@ targets:
       path: Govori/App/Info.plist
       properties:
         LSUIElement: true
-        CFBundleName: Govori
-        CFBundleDisplayName: Govori
-        NSMicrophoneUsageDescription: "Govori needs microphone access for voice dictation."
-        NSAppleEventsUsageDescription: "Govori needs automation access for text insertion."
+        CFBundleName: EchoAct
+        CFBundleDisplayName: EchoAct
+        NSMicrophoneUsageDescription: "EchoAct needs microphone access for voice dictation."
+        NSAppleEventsUsageDescription: "EchoAct needs automation access for text insertion."
 
   GovoriTests:
     type: bundle.unit-test
