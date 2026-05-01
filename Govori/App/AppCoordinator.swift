@@ -36,10 +36,8 @@ final class AppCoordinator {
     private var settingsController: SettingsWindowController?
     private var historyController: HistoryWindowController?
     private var onboardingController: OnboardingWindowController?
-    private var recordingTask: Task<Void, Never>?
-    private var recordingStartTime: Date?
-    private var activeMode: String?
-    private var toggleRecordingActive: [String: Bool] = [:]
+    private var activeSession: RecordingSession?
+    private var toggleRecordingActive: [ModeID: Bool] = [:]
 
     func start() {
         menuBarController = MenuBarController(coordinator: self)
@@ -157,8 +155,9 @@ final class AppCoordinator {
     }
 
     func handleHotkeyDown(mode: String) {
-        // Quick Clipboard: show quick action popup with clipboard text
-        if mode == "quickClipboard" {
+        guard let modeID = ModeID.resolve(from: mode, settings: settings) else { return }
+
+        if modeID == .quickClipboard {
             let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
             guard !clipboard.isEmpty else {
                 print("Clipboard is empty, nothing to process")
@@ -169,42 +168,29 @@ final class AppCoordinator {
             return
         }
 
-        // Check if this is a clipboard-only custom action (no recording needed)
-        if let action = settings.customActions.first(where: { $0.id.uuidString == mode }),
-           !action.needsRecording {
-            processClipboardAction(action: action, mode: mode)
+        if case .custom(let action) = modeID, !action.needsRecording {
+            processClipboardAction(action: action)
             return
         }
 
-        let activationMode: ActivationMode
-        if let binding = settings.hotkeyBindings[mode] {
-            activationMode = binding.activationMode
-        } else if let action = settings.customActions.first(where: { $0.id.uuidString == mode }) {
-            activationMode = action.activationMode
-        } else { return }
-
-        if activationMode == .toggle {
-            let isActive = toggleRecordingActive[mode] ?? false
+        if modeID.activationMode(settings: settings) == .toggle {
+            let isActive = toggleRecordingActive[modeID] ?? false
             if isActive {
-                toggleRecordingActive[mode] = false
-                stopAndProcess(mode: mode)
+                toggleRecordingActive[modeID] = false
+                stopAndProcess(modeID: modeID)
             } else {
-                toggleRecordingActive[mode] = true
-                startRecording(mode: mode)
+                toggleRecordingActive[modeID] = true
+                startRecording(modeID: modeID)
             }
         } else {
-            startRecording(mode: mode)
+            startRecording(modeID: modeID)
         }
     }
 
     func handleHotkeyUp(mode: String) {
-        // Ignore key-up for instant actions
-        if mode == "quickClipboard" { return }
-        if let action = settings.customActions.first(where: { $0.id.uuidString == mode }),
-           !action.needsRecording {
-            return
-        }
-        stopAndProcess(mode: mode)
+        guard let modeID = ModeID.resolve(from: mode, settings: settings) else { return }
+        guard modeID.needsRecording else { return }
+        stopAndProcess(modeID: modeID)
     }
 
     func showSettings() {
@@ -215,183 +201,59 @@ final class AppCoordinator {
         historyController?.show()
     }
 
-    private func startRecording(mode: String) {
-        // First check: ensure transcription system is ready
+    private func startRecording(modeID: ModeID) {
         guard case .ready = transcription.state else {
             print("⚠️ Cannot start recording: transcription state is \(transcription.state)")
             return
         }
-        
-        // Second check: verify microphone permission
-        let authStatus = AVCaptureDevice.authorizationStatus(for: .audio)
-        
-        print("🎤 AVCaptureDevice authorization status: \(authStatus.rawValue) (\(authStatus))")
-        
-        // If permission was never requested, request it now
-        if authStatus == .notDetermined {
-            print("ℹ️ Microphone permission not yet requested, requesting now...")
-            Task {
-                await permissions.requestMicrophone()
-                if permissions.microphoneGranted {
-                    startRecording(mode: mode)  // Retry after getting permission
-                } else {
-                    print("❌ User denied microphone permission")
-                }
+
+        let session = RecordingSession(audio: audio, permissions: permissions)
+        activeSession = session
+
+        Task {
+            let started = await session.start()
+            guard started else {
+                activeSession = nil
+                return
             }
-            return
-        }
-        
-        // Update cached permission status
-        permissions.checkMicrophone()
-        
-        guard permissions.microphoneGranted else {
-            print("❌ Microphone permission denied (status: \(authStatus)), opening settings")
-            permissions.openMicrophoneSettings()
-            return
-        }
-
-        print("✅ Starting recording for mode: \(mode)")
-        activeMode = mode
-        recordingStartTime = Date()
-        transcription.lastProcessedText = nil
-        llm.lastError = nil
-        transcription.state = .recording
-
-        let stream = audio.startRecording()
-        recordingTask = Task {
-            // Consume stream to keep it flowing; actual buffers are collected
-            // in AudioCaptureService via thread-safe lock (no @MainActor needed)
-            for await _ in stream { }
+            print("✅ Starting recording for mode: \(modeID.stringID)")
+            transcription.lastProcessedText = nil
+            llm.lastError = nil
+            transcription.state = .recording
         }
     }
 
-    private func stopAndProcess(mode: String) {
-        guard audio.isRecording else { 
-            print("⚠️ stopAndProcess called but not recording")
-            // Reset state if we somehow got here without recording
+    private func stopAndProcess(modeID: ModeID) {
+        guard let session = activeSession else {
+            print("⚠️ stopAndProcess called but no active session")
             transcription.state = .ready
-            return 
+            return
         }
-        
-        print("🛑 Stopping recording and processing...")
-        audio.stopRecording()  // Finishes the stream — do NOT cancel the consumer task
-
-        let task = recordingTask
-        recordingTask = nil
-        let duration = Date().timeIntervalSince(recordingStartTime ?? Date())
+        activeSession = nil
 
         Task {
-            // Wait for the stream consumer to finish draining all buffered audio
-            await task?.value
+            guard let result = await session.finish() else {
+                print("⚠️ stopAndProcess: session was not recording")
+                transcription.state = .ready
+                return
+            }
 
-            let buffers = audio.drainBuffers()
-            print("📝 Processing \(buffers.count) audio buffers...")
-            let text = await transcription.transcribe(buffers: buffers)
-            guard let text, !text.isEmpty else { 
+            print("📝 Processing \(result.buffers.count) audio buffers...")
+            let text = await transcription.transcribe(buffers: result.buffers)
+            guard let text, !text.isEmpty else {
                 print("⚠️ Transcription returned empty or nil")
-                // Reset state to ready if transcription failed or was empty
                 await MainActor.run {
                     transcription.state = .ready
                 }
-                return 
+                return
             }
 
             print("✅ Transcription complete: \"\(text.prefix(50))...\"")
-
-            // Quick Action mode: show popup at cursor instead of processing immediately
-            if mode == "quickAction" {
-                transcription.lastTranscription = text
-                transcription.state = .ready
-                quickActionController?.show(text: text)
-                return
-            }
-
-            // Built-in: Dictation — insert raw text
-            if mode == "dictation" {
-                transcription.lastTranscription = text
-                transcription.lastProcessedText = nil
-                transcription.state = .ready
-                textInsertion.insert(text: text, autoInsert: settings.autoInsert)
-
-                if !settings.dictationExcludeFromHistory {
-                    history.save(
-                        text: text,
-                        processedText: nil,
-                        mode: .dictation,
-                        actionDisplayName: "Dictation",
-                        language: transcription.detectedLanguage,
-                        duration: duration
-                    )
-                }
-                return
-            }
-
-            // Built-in: Apple Translate
-            if mode == "appleTranslate" {
-                print("🌐 Using Apple Translation...")
-                let translated = await self.translateWithApple(
-                    text: text,
-                    sourceLanguage: settings.translationSourceLanguage,
-                    targetLanguage: settings.translationTargetLanguage
-                )
-                let finalText = translated ?? text
-                transcription.lastTranscription = text
-                transcription.lastProcessedText = translated
-                transcription.state = .ready
-                textInsertion.insert(text: finalText, autoInsert: settings.autoInsert)
-
-                history.save(
-                    text: text,
-                    processedText: translated,
-                    mode: .translate,
-                    actionDisplayName: "Apple Translate",
-                    language: transcription.detectedLanguage,
-                    duration: duration
-                )
-                return
-            }
-
-            // Custom action via LLM
-            guard let action = settings.customActions.first(where: { $0.id.uuidString == mode }) else {
-                // Unknown mode — treat as dictation
-                transcription.lastTranscription = text
-                transcription.lastProcessedText = nil
-                transcription.state = .ready
-                textInsertion.insert(text: text, autoInsert: settings.autoInsert)
-                return
-            }
-
-            print("🔄 Processing with action: \(action.name)")
-            let processedText = try? await llm.process(
-                text: text,
-                action: action,
-                settings: settings
-            )
-            print("LLM result: \(processedText?.prefix(50) ?? "nil")")
-
-            let finalText = processedText ?? text
-            transcription.lastProcessedText = processedText
-
-            textInsertion.insert(
-                text: finalText,
-                autoInsert: settings.autoInsert
-            )
-
-            if !action.excludeFromHistory {
-                history.save(
-                    text: text,
-                    processedText: processedText,
-                    mode: .custom,
-                    customActionName: action.name,
-                    actionDisplayName: action.name,
-                    language: transcription.detectedLanguage,
-                    duration: duration
-                )
-            }
+            await modeID.handler.handle(text: text, context: makeContext(duration: result.duration))
         }
     }
 
-    private func processClipboardAction(action: CustomAction, mode: String) {
+    private func processClipboardAction(action: CustomAction) {
         let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
         guard !clipboard.isEmpty else {
             print("⚠️ Clipboard is empty, nothing to process")
@@ -484,41 +346,23 @@ final class AppCoordinator {
     }
 
     func reprocessText(_ text: String, mode: String) async {
-        // Apple Translate built-in mode
-        if mode == "appleTranslate" {
-            transcription.state = .processing
-            let translated = await translateWithApple(
-                text: text,
-                sourceLanguage: settings.translationSourceLanguage,
-                targetLanguage: settings.translationTargetLanguage
-            )
-            transcription.lastTranscription = text
-            transcription.lastProcessedText = translated
-            textInsertion.insert(text: translated ?? text, autoInsert: settings.autoInsert)
-            transcription.state = .ready
-            return
-        }
-
-        guard let action = settings.customActions.first(where: { $0.id.uuidString == mode }) else {
-            // Dictation or unknown — just insert raw text
-            transcription.lastTranscription = text
-            transcription.lastProcessedText = nil
-            textInsertion.insert(text: text, autoInsert: settings.autoInsert)
-            return
-        }
-
+        guard let modeID = ModeID.resolve(from: mode, settings: settings) else { return }
         transcription.state = .processing
-        let processedText = try? await llm.process(
-            text: text,
-            action: action,
-            settings: settings
+        await modeID.handler.handle(text: text, context: makeContext(duration: 0, saveHistory: false))
+    }
+
+    private func makeContext(duration: TimeInterval, saveHistory: Bool = true) -> ModeContext {
+        ModeContext(
+            transcription: transcription,
+            textInsertion: textInsertion,
+            history: saveHistory ? history : nil,
+            llm: llm,
+            settings: settings,
+            quickActionController: quickActionController,
+            translate: { [weak self] text, sourceLanguage, targetLanguage in
+                await self?.translateWithApple(text: text, sourceLanguage: sourceLanguage, targetLanguage: targetLanguage)
+            },
+            duration: duration
         )
-
-        let finalText = processedText ?? text
-        transcription.lastTranscription = text
-        transcription.lastProcessedText = processedText
-
-        textInsertion.insert(text: finalText, autoInsert: settings.autoInsert)
-        transcription.state = .ready
     }
 }

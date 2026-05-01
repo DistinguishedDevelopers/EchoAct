@@ -30,6 +30,9 @@
 		8D5722B92F6B136E00757DC6 /* AppleSpeechActor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5722B82F6B136E00757DC6 /* AppleSpeechActor.swift */; };
 		8D5722BB2F6B137000757DC6 /* AppleTranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5722BA2F6B137000757DC6 /* AppleTranslationService.swift */; };
 		8D5722BD2F6B5DC700757DC6 /* TranslationLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5722BC2F6B5DC700757DC6 /* TranslationLanguage.swift */; };
+		8D9657F22FA410CF00648F4A /* RecordingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9657F12FA410CF00648F4A /* RecordingSession.swift */; };
+		8D9657F42FA44D5D00648F4A /* ModeID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9657F32FA44D5D00648F4A /* ModeID.swift */; };
+		8D9657F62FA44D6900648F4A /* ModeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9657F52FA44D6900648F4A /* ModeHandler.swift */; };
 		8D999C142F7888E200EE1E3F /* TextInsertionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D999C132F7888E200EE1E3F /* TextInsertionServiceTests.swift */; };
 		8D999C942F7B229500EE1E3F /* EchoActLogo.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8D999C932F7B229500EE1E3F /* EchoActLogo.icon */; };
 		8DA5E5BC2F7478B700FDEC0B /* QuickActionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DA5E5BB2F7478B700FDEC0B /* QuickActionView.swift */; };
@@ -99,6 +102,9 @@
 		8D5722B82F6B136E00757DC6 /* AppleSpeechActor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSpeechActor.swift; sourceTree = "<group>"; };
 		8D5722BA2F6B137000757DC6 /* AppleTranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleTranslationService.swift; sourceTree = "<group>"; };
 		8D5722BC2F6B5DC700757DC6 /* TranslationLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationLanguage.swift; sourceTree = "<group>"; };
+		8D9657F12FA410CF00648F4A /* RecordingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSession.swift; sourceTree = "<group>"; };
+		8D9657F32FA44D5D00648F4A /* ModeID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeID.swift; sourceTree = "<group>"; };
+		8D9657F52FA44D6900648F4A /* ModeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeHandler.swift; sourceTree = "<group>"; };
 		8D999C132F7888E200EE1E3F /* TextInsertionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextInsertionServiceTests.swift; sourceTree = "<group>"; };
 		8D999C932F7B229500EE1E3F /* EchoActLogo.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = EchoActLogo.icon; sourceTree = "<group>"; };
 		8DA5E5BB2F7478B700FDEC0B /* QuickActionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActionView.swift; sourceTree = "<group>"; };
@@ -205,6 +211,8 @@
 				DF3E80AB4360573C8C3D06F6 /* TranscriptionService.swift */,
 				8D5722B82F6B136E00757DC6 /* AppleSpeechActor.swift */,
 				8D5722BA2F6B137000757DC6 /* AppleTranslationService.swift */,
+				8D9657F12FA410CF00648F4A /* RecordingSession.swift */,
+				8D9657F52FA44D6900648F4A /* ModeHandler.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -273,6 +281,7 @@
 				5F4C201BA62F97B044897B06 /* LLMProviderConfig.swift */,
 				AD9459B2006A8BAFC29221FA /* TranscriptionEntry.swift */,
 				8D5722BC2F6B5DC700757DC6 /* TranslationLanguage.swift */,
+				8D9657F32FA44D5D00648F4A /* ModeID.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -429,6 +438,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				E56244BFF8AFECE19AE58352 /* AboutView.swift in Sources */,
+				8D9657F62FA44D6900648F4A /* ModeHandler.swift in Sources */,
+				8D9657F42FA44D5D00648F4A /* ModeID.swift in Sources */,
 				1435DB01003AA6BD3E05C8F2 /* AppCoordinator.swift in Sources */,
 				964FE01D7AD60921A6FD6CBA /* AppDelegate.swift in Sources */,
 				40BE66D24527838750104F48 /* AppState.swift in Sources */,
@@ -448,6 +459,7 @@
 				DED966EC4BDD2289C9F5E18D /* HotkeyRecorderView.swift in Sources */,
 				5F0A1E14119A450FCC9806C9 /* HotkeyService.swift in Sources */,
 				1C862F7AB3C923CE0B7EC885 /* HotkeySettingsView.swift in Sources */,
+				8D9657F22FA410CF00648F4A /* RecordingSession.swift in Sources */,
 				BE74D4985C200CC9CBF806CE /* LLMProvider.swift in Sources */,
 				8D5722BB2F6B137000757DC6 /* AppleTranslationService.swift in Sources */,
 				A63FE6E105F612AE378775DD /* LLMProviderConfig.swift in Sources */,
