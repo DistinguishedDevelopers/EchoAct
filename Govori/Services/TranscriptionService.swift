@@ -15,14 +15,43 @@ enum TranscriptionAPIFormat: String, Codable, Sendable, CaseIterable {
     case assemblyAI = "AssemblyAI"
 }
 
+enum TranscriptionEvent: Sendable {
+    case newTranscription(String)
+    case processedTextAvailable(String)
+    case processedTextCleared
+}
+
 @MainActor
 @Observable
 final class TranscriptionService {
     var state: TranscriptionState = .idle
-    var lastTranscription: String?
-    var lastProcessedText: String?
+    var lastTranscription: String? {
+        didSet {
+            guard lastTranscription != oldValue, let text = lastTranscription, !text.isEmpty else { return }
+            eventContinuation?.yield(.newTranscription(text))
+        }
+    }
+    var lastProcessedText: String? {
+        didSet {
+            guard lastProcessedText != oldValue else { return }
+            if let processed = lastProcessedText, !processed.isEmpty {
+                eventContinuation?.yield(.processedTextAvailable(processed))
+            } else if lastProcessedText == nil {
+                eventContinuation?.yield(.processedTextCleared)
+            }
+        }
+    }
     var detectedLanguage: String?
     var activeEngine: TranscriptionEngine?
+
+    @ObservationIgnored private(set) var events: AsyncStream<TranscriptionEvent>
+    @ObservationIgnored private var eventContinuation: AsyncStream<TranscriptionEvent>.Continuation?
+
+    init() {
+        var continuation: AsyncStream<TranscriptionEvent>.Continuation!
+        events = AsyncStream { continuation = $0 }
+        eventContinuation = continuation
+    }
 
     private let fluidAudioActor = TranscriptionActor()
     private let appleSpeechActor = AppleSpeechActor()

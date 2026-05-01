@@ -1,132 +1,162 @@
 import AppKit
 import SwiftUI
 
+// MARK: - Mouse-tracking hosting view
+
+private class TrackingHostingView<Content: View>: NSHostingView<Content> {
+    var onMouseEntered: (() -> Void)?
+    var onMouseExited: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) { onMouseEntered?() }
+    override func mouseExited(with event: NSEvent)  { onMouseExited?() }
+}
+
+// MARK: - Controller
+
 @MainActor
 @Observable
 final class WidgetPanelController {
     private var panel: NSPanel?
     private weak var coordinator: AppCoordinator?
     var isExpanded = false {
-        didSet {
-            updatePanelSize()
-        }
+        didSet { updatePanelSize() }
     }
     private var autoCollapseTask: Task<Void, Never>?
-    var recentWidgetActions: [String] = [] // mode strings, most recent first, max 3
-    private var lastTranscriptionLength = 0
-    private var isMouseInside: Bool {
-        guard let panel else { return false }
-        let mouseLocation = NSEvent.mouseLocation
-        return panel.frame.contains(mouseLocation)
-    }
+    var recentWidgetActions: [String] = []
+    var isMouseInside = false
+
+    // Previous-value tracking for service observation
+    private var wasLLMProcessing = false
+    private var transcriptionEventTask: Task<Void, Never>?
 
     init(coordinator: AppCoordinator) {
         self.coordinator = coordinator
         if coordinator.settings.widgetVisible {
             showPanel()
         }
-        
-        // Observe transcription changes
-        setupTranscriptionObserver()
+        setupObservers()
     }
-    
-    private func setupTranscriptionObserver() {
-        Task { @MainActor [weak self] in
-            var previousTranscription: String?
-            var previousProcessedText: String?
-            var wasLLMProcessing = false
 
-            while !Task.isCancelled {
-                guard let self, let coordinator = self.coordinator else { break }
+    // MARK: - Observation setup
 
-                // Check widget visibility setting
-                if coordinator.settings.widgetVisible && self.panel == nil {
-                    self.showPanel()
-                } else if !coordinator.settings.widgetVisible && self.panel != nil {
-                    self.hidePanel()
-                }
+    private func setupObservers() {
+        // Typed event stream: transcription changes
+        transcriptionEventTask = Task { @MainActor [weak self] in
+            guard let coordinator = self?.coordinator else { return }
+            for await event in coordinator.transcription.events {
+                guard let self else { return }
+                self.handleTranscriptionEvent(event)
+            }
+        }
+        // Reactive observation: LLM state + widget visibility
+        observeServicesState()
+    }
 
-                let currentTranscription = coordinator.transcription.lastTranscription
-                let currentProcessed = coordinator.transcription.lastProcessedText
-                let isLLMProcessing = coordinator.llm.isProcessing
-
-                // New transcription arrived
-                if currentTranscription != previousTranscription, let text = currentTranscription, !text.isEmpty {
-                    previousTranscription = currentTranscription
-                    previousProcessedText = nil
-
-                    // Cancel any existing collapse timer
-                    self.autoCollapseTask?.cancel()
-                    self.autoCollapseTask = nil
-
-                    // Always expand for new transcription
-                    self.isExpanded = true
-
-                    // If LLM is not processing (dictation mode), start collapse timer
-                    if !isLLMProcessing {
-                        self.scheduleAutoCollapse()
-                    }
-                }
-
-                // LLM just started processing — cancel any collapse timer, stay expanded
-                if isLLMProcessing && !wasLLMProcessing {
-                    self.autoCollapseTask?.cancel()
-                    self.autoCollapseTask = nil
-                    if !self.isExpanded {
-                        self.isExpanded = true
-                    }
-                }
-
-                // LLM finished — processed text arrived
-                if currentProcessed != previousProcessedText, let processed = currentProcessed, !processed.isEmpty {
-                    previousProcessedText = currentProcessed
-                    self.updatePanelSize()
-                    // Start collapse timer now that we have the result
-                    self.autoCollapseTask?.cancel()
-                    self.autoCollapseTask = nil
-                    self.scheduleAutoCollapse()
-                }
-
-                // LLM just finished without producing processed text (error/fallback)
-                if !isLLMProcessing && wasLLMProcessing && currentProcessed == nil {
-                    self.scheduleAutoCollapse()
-                }
-
-                wasLLMProcessing = isLLMProcessing
-
-                try? await Task.sleep(for: .milliseconds(100))
+    private func observeServicesState() {
+        withObservationTracking {
+            guard let coordinator else { return }
+            _ = coordinator.llm.isProcessing
+            _ = coordinator.settings.widgetVisible
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleServiceStateChange()
+                self?.observeServicesState()
             }
         }
     }
-    
+
+    // MARK: - Event handlers
+
+    private func handleTranscriptionEvent(_ event: TranscriptionEvent) {
+        switch event {
+        case .newTranscription:
+            autoCollapseTask?.cancel()
+            autoCollapseTask = nil
+            isExpanded = true
+            if !(coordinator?.llm.isProcessing ?? false) {
+                scheduleAutoCollapse()
+            }
+        case .processedTextAvailable:
+            updatePanelSize()
+            autoCollapseTask?.cancel()
+            autoCollapseTask = nil
+            scheduleAutoCollapse()
+        case .processedTextCleared:
+            break
+        }
+    }
+
+    private func handleServiceStateChange() {
+        guard let coordinator else { return }
+
+        // Panel visibility
+        if coordinator.settings.widgetVisible && panel == nil {
+            showPanel()
+        } else if !coordinator.settings.widgetVisible && panel != nil {
+            hidePanel()
+        }
+
+        let isLLMProcessing = coordinator.llm.isProcessing
+
+        if isLLMProcessing && !wasLLMProcessing {
+            // LLM just started — cancel any collapse timer, stay expanded
+            autoCollapseTask?.cancel()
+            autoCollapseTask = nil
+            if !isExpanded { isExpanded = true }
+        } else if !isLLMProcessing && wasLLMProcessing && coordinator.transcription.lastProcessedText == nil {
+            // LLM finished without producing processed text (error/fallback)
+            scheduleAutoCollapse()
+        }
+
+        wasLLMProcessing = isLLMProcessing
+    }
+
+    // MARK: - Mouse tracking callbacks
+
+    func mouseEnteredPanel() {
+        isMouseInside = true
+        autoCollapseTask?.cancel()
+        autoCollapseTask = nil
+    }
+
+    func mouseExitedPanel() {
+        isMouseInside = false
+        if isExpanded {
+            scheduleAutoCollapse()
+        }
+    }
+
+    // MARK: - Auto-collapse
+
     private func scheduleAutoCollapse() {
         let delay = coordinator?.settings.widgetCollapseDelay ?? 3.0
-        guard delay > 0 else { return } // 0 means never auto-collapse
+        guard delay > 0 else { return }
         autoCollapseTask = Task { @MainActor [weak self] in
             do {
-                while true {
-                    try await Task.sleep(for: .seconds(delay))
-                    guard !Task.isCancelled, let self else { return }
-
-                    // If mouse is hovering, wait until it leaves then restart the 3s timer
-                    if self.isMouseInside {
-                        while self.isMouseInside && !Task.isCancelled {
-                            try await Task.sleep(for: .milliseconds(100))
-                        }
-                        guard !Task.isCancelled else { return }
-                        continue // restart 3s timer after mouse exits
-                    }
-
-                    // Mouse is not inside and 3s elapsed — collapse
+                try await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self else { return }
+                if !self.isMouseInside {
                     self.isExpanded = false
                     self.autoCollapseTask = nil
-                    return
                 }
+                // If mouse is inside when timer fires, mouseExitedPanel() will reschedule
             } catch {
                 // Task cancelled
             }
         }
     }
+
+    // MARK: - Panel lifecycle
 
     func showPanel() {
         guard panel == nil, let coordinator else { return }
@@ -161,7 +191,6 @@ final class WidgetPanelController {
             isExpanded: Binding(
                 get: { [weak self] in self?.isExpanded ?? false },
                 set: { [weak self] newValue in
-                    // Cancel auto-collapse if user manually toggles
                     print("🖱️ Manual toggle: \(newValue)")
                     self?.autoCollapseTask?.cancel()
                     self?.autoCollapseTask = nil
@@ -177,42 +206,34 @@ final class WidgetPanelController {
                 }
             }
         )
-        
-        let hostingView = NSHostingView(rootView: view)
-        panel.contentView = hostingView
-        
-        let screen = NSScreen.main?.visibleFrame ?? .zero
-        let x = screen.maxX - 300
-        let y = screen.maxY - 120
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
 
+        let hostingView = TrackingHostingView(rootView: view)
+        hostingView.onMouseEntered = { [weak self] in self?.mouseEnteredPanel() }
+        hostingView.onMouseExited  = { [weak self] in self?.mouseExitedPanel() }
+        panel.contentView = hostingView
+
+        let screen = NSScreen.main?.visibleFrame ?? .zero
+        panel.setFrameOrigin(NSPoint(x: screen.maxX - 300, y: screen.maxY - 120))
         panel.orderFrontRegardless()
         self.panel = panel
     }
-    
-    private func updatePanelSize() {
-        guard let panel = panel else { return }
-        
-        let targetHeight: CGFloat
 
+    private func updatePanelSize() {
+        guard let panel else { return }
+
+        let targetHeight: CGFloat
         if isExpanded {
             let hasProcessedText = coordinator?.transcription.lastProcessedText != nil
             let screenHeight = NSScreen.main?.visibleFrame.height ?? 800
-            let maxHeight = screenHeight / 2
-            // Use more height when showing both original + processed text
             let preferredHeight: CGFloat = hasProcessedText ? 350 : 250
-            targetHeight = min(preferredHeight, maxHeight)
+            targetHeight = min(preferredHeight, screenHeight / 2)
         } else {
             targetHeight = 100
         }
-        
+
         var frame = panel.frame
-        let oldHeight = frame.height
-        
-        // Adjust y position to keep top edge in same place
-        frame.origin.y += (oldHeight - targetHeight)
+        frame.origin.y += (frame.height - targetHeight)
         frame.size.height = targetHeight
-        
         panel.setFrame(frame, display: true, animate: true)
     }
 
@@ -220,6 +241,8 @@ final class WidgetPanelController {
         panel?.close()
         panel = nil
     }
+
+    // MARK: - Actions
 
     private func copyLastText() {
         guard let transcription = coordinator?.transcription else { return }
@@ -230,7 +253,6 @@ final class WidgetPanelController {
 
     private func reprocessText(_ text: String, mode: String) {
         guard let coordinator else { return }
-        // Track this action as recently used (most recent first, max 3)
         recentWidgetActions.removeAll { $0 == mode }
         recentWidgetActions.insert(mode, at: 0)
         if recentWidgetActions.count > 3 {
@@ -243,12 +265,7 @@ final class WidgetPanelController {
 
     private func reInsertLastText() {
         guard let coordinator,
-              let transcription = Optional(coordinator.transcription),
-              let text = transcription.lastProcessedText ?? transcription.lastTranscription else { return }
-        coordinator.textInsertion.insert(
-            text: text,
-            autoInsert: true
-        )
+              let text = coordinator.transcription.lastProcessedText ?? coordinator.transcription.lastTranscription else { return }
+        coordinator.textInsertion.insert(text: text, autoInsert: true)
     }
 }
-
