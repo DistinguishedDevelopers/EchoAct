@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import TinyASR
 #if canImport(Translation)
 import Translation
 #endif
@@ -13,6 +14,9 @@ struct OnboardingView: View {
 
     @State private var step = 0
     @State private var selectedEngine: TranscriptionEngine = .fluidAudio
+    @AppStorage(TinyASRModel.userDefaultsKey) private var tinyASRModel: String = TinyASRModel.default.rawValue
+    @AppStorage(TinyASRModel.languagesKey) private var tinyASRLanguages: String = ""
+    @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
     @State private var wantsLLM = false
     @State private var showProviderSheet = false
     @State private var llmProvider: LLMProviderConfig?
@@ -47,7 +51,7 @@ struct OnboardingView: View {
                 llmProviderStep.tag(2)
             }
             .tabViewStyle(.automatic)
-            .frame(height: 380)
+            .frame(height: 460)
 
             HStack {
                 if step > 0 {
@@ -65,7 +69,7 @@ struct OnboardingView: View {
             }
         }
         .padding(32)
-        .frame(width: 540, height: 600)
+        .frame(width: 540, height: 680)
         .sheet(isPresented: $showProviderSheet) {
             ProviderEditSheet(
                 provider: llmProvider ?? LLMProviderConfig(name: "", baseURL: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o")
@@ -183,9 +187,10 @@ struct OnboardingView: View {
     // MARK: - Step 2: Speech Engine
 
     private var speechEngineStep: some View {
+        ScrollView {
         VStack(spacing: 16) {
             Image(systemName: "waveform.circle.fill")
-                .font(.system(size: 60))
+                .font(.system(size: 50))
                 .foregroundStyle(.blue)
             Text("Speech Recognition")
                 .font(.title2)
@@ -206,9 +211,17 @@ struct OnboardingView: View {
                     subtitle: "Higher accuracy model. One-time download (~600 MB).",
                     icon: "arrow.down.circle"
                 )
+                engineOption(
+                    engine: .tinyASR,
+                    title: "TinyASR",
+                    subtitle: "Tiny and fast. Shows text live while you speak, adds paragraph breaks, 75 languages. One-time download (~35 MB).",
+                    icon: "bolt.circle"
+                )
             }
 
-            if selectedEngine == .fluidAudio {
+            if selectedEngine == .tinyASR {
+                tinyASRSetup
+            } else if selectedEngine == .fluidAudio {
                 switch transcription.state {
                 case .loading:
                     ProgressView("Loading model...")
@@ -246,9 +259,55 @@ struct OnboardingView: View {
                 engineTestSection
             }
         }
+        .padding(.horizontal, 4)
+        }
         .task(id: selectedEngine) {
             await loadSelectedEngine()
         }
+    }
+
+    /// Language bundle, optional language restriction and paragraph option for TinyASR, plus load status.
+    @ViewBuilder
+    private var tinyASRSetup: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Languages", selection: $tinyASRModel) {
+                ForEach(TinyASRModel.allCases) { model in
+                    Text(model.displayName).tag(model.rawValue)
+                }
+            }
+            .onChange(of: tinyASRModel) { _, _ in reloadTinyASR() }
+
+            TextField("Restrict to", text: $tinyASRLanguages, prompt: Text("optional, e.g. en,ru"))
+            Text("Restricting avoids similar languages (Russian/Ukrainian) being mixed up. Leave empty to recognize all languages of the selection.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            Toggle("Paragraph breaks in long dictations", isOn: $tinyASRParagraphs)
+                .onChange(of: tinyASRParagraphs) { _, _ in reloadTinyASR() }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+
+        switch transcription.state {
+        case .loading:
+            ProgressView("Downloading and loading model (~35 MB, first time only)...")
+        case .ready where transcription.activeEngine == .tinyASR:
+            Label("Model ready", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .error(let msg):
+            Text(msg)
+                .font(.caption)
+                .foregroundStyle(.red)
+            Button("Retry") { reloadTinyASR() }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func reloadTinyASR() {
+        guard selectedEngine == .tinyASR else { return }
+        Task { await transcription.loadTinyASR() }
     }
 
     private func loadSelectedEngine() async {
@@ -261,6 +320,8 @@ struct OnboardingView: View {
             await transcription.loadModels()
         case .appleSpeech:
             await transcription.loadAppleSpeech()
+        case .tinyASR:
+            await transcription.loadTinyASR()
         case .apiProvider:
             break // API provider is configured in Settings, not during onboarding
         }

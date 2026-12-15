@@ -48,7 +48,9 @@
 		B6D04A6DDC317955EA537786 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 781DB8EE70DB3C1866883528 /* OnboardingView.swift */; };
 		B7444C85DD118A4E0987D71E /* MenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BCE003CD023E6D5DFC93B13 /* MenuBarController.swift */; };
 		BBE7C479B8D8C24C866C50B7 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B54D18FD29B512C9485B1410 /* Constants.swift */; };
+		7A1C0DE5B2D94F6A8E3B1C12 /* TinyASRSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE5B2D94F6A8E3B1C11 /* TinyASRSettings.swift */; };
 		BD23407C74CA54288A865E60 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = EB83E2951349C8C3C0F131EE /* FluidAudio */; };
+		7A1C0DE5B2D94F6A8E3B1C01 /* TinyASR in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C0DE5B2D94F6A8E3B1C02 /* TinyASR */; };
 		BE74D4985C200CC9CBF806CE /* LLMProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8AE89C3236287492A812AD3 /* LLMProvider.swift */; };
 		C0070066CDEAF9E7155E47B3 /* SettingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B2BF51FFE388ACAA045F782 /* SettingsService.swift */; };
 		C2ED4A41A37F2FD1A4B604BB /* HistoryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00AB630FE130132245F22C00 /* HistoryServiceTests.swift */; };
@@ -114,6 +116,7 @@
 		AF47ABFF52FF5DAD5B675AD0 /* AppCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCoordinator.swift; sourceTree = "<group>"; };
 		B12844F69333A19768C8E605 /* WidgetPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPanelController.swift; sourceTree = "<group>"; };
 		B54D18FD29B512C9485B1410 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		7A1C0DE5B2D94F6A8E3B1C11 /* TinyASRSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyASRSettings.swift; sourceTree = "<group>"; };
 		B8BCD59B636D651AEEF48281 /* HotkeySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeySettingsView.swift; sourceTree = "<group>"; };
 		BA4CF705A749E437024AB336 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		BC4822F3B1B364BA591FD22A /* LLMService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMService.swift; sourceTree = "<group>"; };
@@ -141,6 +144,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BD23407C74CA54288A865E60 /* FluidAudio in Frameworks */,
+				7A1C0DE5B2D94F6A8E3B1C01 /* TinyASR in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -160,6 +164,7 @@
 			isa = PBXGroup;
 			children = (
 				B54D18FD29B512C9485B1410 /* Constants.swift */,
+				7A1C0DE5B2D94F6A8E3B1C11 /* TinyASRSettings.swift */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -383,6 +388,7 @@
 			name = EchoAct;
 			packageProductDependencies = (
 				EB83E2951349C8C3C0F131EE /* FluidAudio */,
+				7A1C0DE5B2D94F6A8E3B1C02 /* TinyASR */,
 			);
 			productName = Govori;
 			productReference = 419FC3A6F2C353710D12878A /* EchoAct.app */;
@@ -408,6 +414,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				2F49187B97FFC14F2A353930 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+				7A1C0DE5B2D94F6A8E3B1C03 /* XCRemoteSwiftPackageReference "TinyASR-Swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0B2C68677534DE2854BDFB2E /* Products */;
@@ -447,6 +454,7 @@
 				24D21988E83E682A02151283 /* AudioLevelView.swift in Sources */,
 				7411DAC20061DA7BAFE58CB1 /* AudioSettingsView.swift in Sources */,
 				BBE7C479B8D8C24C866C50B7 /* Constants.swift in Sources */,
+				7A1C0DE5B2D94F6A8E3B1C12 /* TinyASRSettings.swift in Sources */,
 				8DA5E5BE2F7478CD00FDEC0B /* QuickActionPanelController.swift in Sources */,
 				85348594210D9EDF3A268E76 /* CustomAction.swift in Sources */,
 				0481193A8128B574BE6EA739 /* CustomActionsView.swift in Sources */,
@@ -787,6 +795,14 @@
 				minimumVersion = 0.13.4;
 			};
 		};
+		7A1C0DE5B2D94F6A8E3B1C03 /* XCRemoteSwiftPackageReference "TinyASR-Swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/DistinguishedDevelopers/TinyASR-Swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -794,6 +810,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 2F49187B97FFC14F2A353930 /* XCRemoteSwiftPackageReference "FluidAudio" */;
 			productName = FluidAudio;
+		};
+		7A1C0DE5B2D94F6A8E3B1C02 /* TinyASR */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A1C0DE5B2D94F6A8E3B1C03 /* XCRemoteSwiftPackageReference "TinyASR-Swift" */;
+			productName = TinyASR;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

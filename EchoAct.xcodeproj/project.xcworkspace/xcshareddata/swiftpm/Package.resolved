@@ -1,5 +1,5 @@
 {
-  "originHash" : "d526b956b2941e51520eb1a181d281939054defb03feb9302533a12952391e2e",
+  "originHash" : "6be7bad17b9844ec5dd1af4fae57b6d40bd50afce75b139fec2bc624947ff0c6",
   "pins" : [
     {
       "identity" : "fluidaudio",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "d9eef864d29783fc22754b12090631da5388c3a9",
         "version" : "0.13.4"
+      }
+    },
+    {
+      "identity" : "tinyasr-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/DistinguishedDevelopers/TinyASR-Swift.git",
+      "state" : {
+        "revision" : "21c15e0732391afa195db7f2c5ae702b322d3022",
+        "version" : "1.0.0"
       }
     }
   ],

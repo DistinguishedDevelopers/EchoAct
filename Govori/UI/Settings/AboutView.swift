@@ -1,4 +1,5 @@
 import SwiftUI
+import TinyASR
 
 struct AboutView: View {
     var transcription: TranscriptionService
@@ -22,6 +23,9 @@ struct AboutView: View {
                     LabeledContent("Backend", value: "CoreML / Neural Engine")
                 case .appleSpeech:
                     LabeledContent("Backend", value: "Apple Speech Framework")
+                case .tinyASR:
+                    LabeledContent("Model", value: "TinyASR (\(TinyASRModel.selected.rawValue))")
+                    LabeledContent("Backend", value: "CPU (Rust, INT4 Zipformer)")
                 case .apiProvider:
                     LabeledContent("Backend", value: "Remote API (Whisper-compatible)")
                 case nil:

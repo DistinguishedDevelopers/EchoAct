@@ -37,6 +37,7 @@ final class WidgetPanelController {
 
     // Previous-value tracking for service observation
     private var wasLLMProcessing = false
+    private var hadLiveText = false
     private var transcriptionEventTask: Task<Void, Never>?
 
     init(coordinator: AppCoordinator) {
@@ -67,6 +68,7 @@ final class WidgetPanelController {
             guard let coordinator else { return }
             _ = coordinator.llm.isProcessing
             _ = coordinator.settings.widgetVisible
+            _ = coordinator.transcription.livePartialText
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.handleServiceStateChange()
@@ -119,6 +121,13 @@ final class WidgetPanelController {
         }
 
         wasLLMProcessing = isLLMProcessing
+
+        // Live text appearing / disappearing while recording changes the collapsed panel height.
+        let hasLiveText = coordinator.transcription.livePartialText != nil
+        if hasLiveText != hadLiveText {
+            hadLiveText = hasLiveText
+            updatePanelSize()
+        }
     }
 
     // MARK: - Mouse tracking callbacks
@@ -228,7 +237,8 @@ final class WidgetPanelController {
             let preferredHeight: CGFloat = hasProcessedText ? 350 : 250
             targetHeight = min(preferredHeight, screenHeight / 2)
         } else {
-            targetHeight = 100
+            // Taller while streaming text is shown during recording
+            targetHeight = coordinator?.transcription.livePartialText != nil ? 150 : 100
         }
 
         var frame = panel.frame
