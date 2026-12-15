@@ -20,6 +20,7 @@ struct ReactiveWidgetView: View {
             audioLevelHistory: audio.audioLevelHistory,
             micSensitivity: CGFloat(settings.micSensitivity),
             lastText: transcription.lastTranscription,
+            livePartialText: transcription.livePartialText,
             processedText: transcription.lastProcessedText,
             llmError: llm.lastError,
             llmProcessing: llm.isProcessing,
@@ -41,6 +42,8 @@ struct WidgetView: View {
     let audioLevelHistory: [Float]
     var micSensitivity: CGFloat = 20
     let lastText: String?
+    /// Text recognized so far while recording (streaming engines only).
+    var livePartialText: String?
     let processedText: String?
     let llmError: String?
     let llmProcessing: Bool
@@ -80,6 +83,17 @@ struct WidgetView: View {
 
             if case .recording = state {
                 AudioLevelView(levels: audioLevelHistory, sensitivity: micSensitivity)
+
+                if let livePartialText, !livePartialText.isEmpty {
+                    // Show the newest words; the beginning scrolls out as the dictation grows.
+                    Text(livePartialText.replacingOccurrences(of: "\n", with: " "))
+                        .font(.system(size: 11))
+                        .lineLimit(3)
+                        .truncationMode(.head)
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if let llmError, !llmProcessing {

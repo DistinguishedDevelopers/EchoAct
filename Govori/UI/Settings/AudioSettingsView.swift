@@ -1,10 +1,14 @@
 import SwiftUI
+import TinyASR
 import AVFoundation
 
 struct AudioSettingsView: View {
     var audio: AudioCaptureService
     var transcription: TranscriptionService
     @Bindable var settings: SettingsService
+    @AppStorage(TinyASRModel.userDefaultsKey) private var tinyASRModel: String = TinyASRModel.default.rawValue
+    @AppStorage(TinyASRModel.languagesKey) private var tinyASRLanguages: String = ""
+    @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
     @State private var showModelBrowser = false
     @State private var testState: TestState = .idle
     @State private var testRecordingTask: Task<Void, Never>?
@@ -70,11 +74,34 @@ struct AudioSettingsView: View {
                 Picker("Engine", selection: $settings.transcriptionEngine) {
                     Text("Parakeet TDT v3 (local)").tag(TranscriptionEngine.fluidAudio)
                     Text("Apple Speech (local)").tag(TranscriptionEngine.appleSpeech)
+                    Text("TinyASR (local)").tag(TranscriptionEngine.tinyASR)
                     Text("API Provider (remote)").tag(TranscriptionEngine.apiProvider)
                 }
                 .onChange(of: settings.transcriptionEngine) { _, _ in
                     settings.save()
                     NotificationCenter.default.post(name: NSNotification.Name("TranscriptionEngineChanged"), object: nil)
+                }
+
+                if settings.transcriptionEngine == .tinyASR {
+                    Picker("TinyASR languages", selection: $tinyASRModel) {
+                        ForEach(TinyASRModel.allCases) { model in
+                            Text(model.displayName).tag(model.rawValue)
+                        }
+                    }
+                    .onChange(of: tinyASRModel) { _, _ in
+                        NotificationCenter.default.post(name: NSNotification.Name("TranscriptionEngineChanged"), object: nil)
+                    }
+                    TextField("Restrict to languages", text: $tinyASRLanguages, prompt: Text("e.g. en,ru (empty = all)"))
+                        .onSubmit {
+                            NotificationCenter.default.post(name: NSNotification.Name("TranscriptionEngineChanged"), object: nil)
+                        }
+                    Toggle("Paragraph breaks in long dictations", isOn: $tinyASRParagraphs)
+                        .onChange(of: tinyASRParagraphs) { _, _ in
+                            NotificationCenter.default.post(name: NSNotification.Name("TranscriptionEngineChanged"), object: nil)
+                        }
+                    Text("Text appears live while you speak. The model (~35 MB) is downloaded on first use. Restricting languages avoids similar ones (Russian/Ukrainian) being mixed up.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 engineStatus
@@ -275,7 +302,7 @@ struct AudioSettingsView: View {
         switch settings.transcriptionEngine {
         case .apiProvider:
             return selectedProvider != nil
-        case .fluidAudio, .appleSpeech:
+        case .fluidAudio, .appleSpeech, .tinyASR:
             return transcription.state == .ready
         }
     }
@@ -286,6 +313,8 @@ struct AudioSettingsView: View {
             return "Transcribing locally (Parakeet)..."
         case .appleSpeech:
             return "Transcribing locally (Apple Speech)..."
+        case .tinyASR:
+            return "Transcribing locally (TinyASR)..."
         case .apiProvider:
             return settings.transcriptionAPIFormat == .assemblyAI ? "Uploading & transcribing..." : "Sending to API..."
         }
@@ -441,7 +470,7 @@ struct AudioSettingsView: View {
                     assemblyAISpeechModel: settings.assemblyAISpeechModel,
                     assemblyAILanguageDetection: settings.assemblyAILanguageDetection
                 )
-            case .fluidAudio, .appleSpeech:
+            case .fluidAudio, .appleSpeech, .tinyASR:
                 result = try await transcription.testLocalTranscription(buffers: buffers)
             }
             testState = .success(result)

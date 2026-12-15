@@ -19,7 +19,8 @@ final class RecordingSession {
 
     /// Checks/requests mic permission then starts audio capture.
     /// Returns false (and opens Settings) if permission is denied.
-    func start() async -> Bool {
+    /// `onBuffer` (optional) receives every captured buffer live, for streaming recognition.
+    func start(onBuffer: (@MainActor (SendableAudioBuffer) -> Void)? = nil) async -> Bool {
         let authStatus = AVCaptureDevice.authorizationStatus(for: .audio)
         print("🎤 AVCaptureDevice authorization status: \(authStatus.rawValue) (\(authStatus))")
 
@@ -41,7 +42,9 @@ final class RecordingSession {
         consumerTask = Task {
             // Consume stream to keep it flowing; buffers are collected in
             // AudioCaptureService via thread-safe lock (no @MainActor needed)
-            for await _ in stream { }
+            for await buffer in stream {
+                onBuffer?(buffer)
+            }
         }
         return true
     }

@@ -18,12 +18,14 @@ EchoAct is a native macOS menu bar app that transcribes your voice directly on y
 |--------|---------|----------|
 | **Parakeet TDT v3** | [FluidAudio](https://github.com/FluidInference/FluidAudio) on Neural Engine | Apple Silicon |
 | **Apple Speech** | Built-in SFSpeechRecognizer | Any Mac |
+| **TinyASR** | [tinyasr](https://github.com/dkaraush/tinyasr) via [TinyASR-Swift](https://github.com/DistinguishedDevelopers/TinyASR-Swift) on the CPU — live text while you speak, paragraph breaks, 75 languages, ~35 MB model | Apple Silicon (Intel build included, untested) |
 | **API Provider** | OpenAI Whisper, AssemblyAI, or compatible | Internet |
 
 ## Features
 
 - **Push-to-talk & toggle** — start dictating with a hotkey, stop when you're done
-- **Multiple speech engines** — Parakeet TDT v3 via [FluidAudio](https://github.com/FluidInference/FluidAudio) (Neural Engine), Apple Speech (built-in), or a remote API
+- **Multiple speech engines** — Parakeet TDT v3 via [FluidAudio](https://github.com/FluidInference/FluidAudio) (Neural Engine), Apple Speech (built-in), TinyASR (tiny, 75 languages, live streaming), or a remote API
+- **Live transcription** — with TinyASR the widget shows your words as you speak, with automatic paragraph breaks
 - **Custom actions** — define your own LLM prompts to fix grammar, translate, summarize, or anything else
 - **On-device Apple Translation** — translate dictated text without an internet connection (requires macOS 26+)
 - **LLM providers** — connect OpenAI, Ollama, or any OpenAI-compatible API
@@ -59,4 +61,6 @@ Then build and run with `Cmd+R` in Xcode.
 
 ## License
 
-MIT
+EchoAct's own source code is MIT licensed. The TinyASR engine ([tinyasr](https://github.com/dkaraush/tinyasr) and
+its models) is licensed **GPL-3.0-or-later**, so builds of EchoAct that include it are distributed under
+GPL-3.0-or-later terms. The source is available in this repository.

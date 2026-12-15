@@ -137,6 +137,8 @@ final class AppCoordinator {
             await transcription.loadModels()
         case .appleSpeech:
             await transcription.loadAppleSpeech()
+        case .tinyASR:
+            await transcription.loadTinyASR()
         case .apiProvider:
             let model = settings.transcriptionModel
             let format = settings.transcriptionAPIFormat
@@ -211,9 +213,20 @@ final class AppCoordinator {
         activeSession = session
 
         Task {
-            let started = await session.start()
+            // Streaming engines (TinyASR) recognize while the user speaks; others transcribe after release.
+            let streaming = transcription.supportsStreaming
+            if streaming { await transcription.beginStreaming() }
+
+            var onBuffer: (@MainActor (SendableAudioBuffer) -> Void)?
+            if streaming {
+                onBuffer = { [transcription] buffer in
+                    transcription.feedStreaming(buffer)
+                }
+            }
+            let started = await session.start(onBuffer: onBuffer)
             guard started else {
                 activeSession = nil
+                if streaming { transcription.cancelStreaming() }
                 return
             }
             print("✅ Starting recording for mode: \(modeID.stringID)")
@@ -234,6 +247,7 @@ final class AppCoordinator {
         Task {
             guard let result = await session.finish() else {
                 print("⚠️ stopAndProcess: session was not recording")
+                transcription.cancelStreaming()
                 transcription.state = .ready
                 return
             }

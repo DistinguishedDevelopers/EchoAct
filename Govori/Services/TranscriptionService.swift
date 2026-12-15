@@ -2,10 +2,12 @@ import Foundation
 import AVFoundation
 import NaturalLanguage
 import FluidAudio
+import TinyASR
 
 enum TranscriptionEngine: String, Codable, Sendable, CaseIterable {
     case fluidAudio = "FluidAudio"
     case appleSpeech = "Apple Speech"
+    case tinyASR = "TinyASR"
     case apiProvider = "API Provider"
 }
 
@@ -43,6 +45,8 @@ final class TranscriptionService {
     }
     var detectedLanguage: String?
     var activeEngine: TranscriptionEngine?
+    /// Text recognized so far while recording with a streaming engine (nil otherwise).
+    var livePartialText: String?
 
     @ObservationIgnored private(set) var events: AsyncStream<TranscriptionEvent>
     @ObservationIgnored private var eventContinuation: AsyncStream<TranscriptionEvent>.Continuation?
@@ -55,6 +59,13 @@ final class TranscriptionService {
 
     private let fluidAudioActor = TranscriptionActor()
     private let appleSpeechActor = AppleSpeechActor()
+    private let tinyASRActor = TinyASREngine(
+        modelsDirectory: Constants.modelsDirectory.appendingPathComponent("tinyasr", isDirectory: true)
+    )
+    // Streaming (TinyASR): mic buffers -> resampler -> AsyncStream -> feeder task -> actor.push
+    private var streamResampler: StreamingResampler?
+    private var streamContinuation: AsyncStream<[Float]>.Continuation?
+    private var streamFeederTask: Task<Void, Never>?
     private var apiProviderConfig: LLMProviderConfig?
     private var apiTranscriptionModel: String = "whisper-1"
     private var apiFormat: TranscriptionAPIFormat = .whisper
@@ -85,6 +96,22 @@ final class TranscriptionService {
         await loadAppleSpeechFallback()
     }
 
+    func loadTinyASR() async {
+        state = .loading
+        let model = TinyASRModel.selected
+        print("Loading transcription models (TinyASR \(model.rawValue))...")
+        do {
+            try await tinyASRActor.load(model, paragraphs: TinyASRModel.paragraphsEnabled)
+            activeEngine = .tinyASR
+            state = .ready
+            print("Transcription system ready (engine: TinyASR, model: \(model.rawValue))")
+        } catch {
+            print("TinyASR failed to load: \(error.localizedDescription)")
+            activeEngine = nil
+            state = .error("TinyASR failed to load: \(error.localizedDescription)")
+        }
+    }
+
     func loadAPIProvider(config: LLMProviderConfig, model: String, format: TranscriptionAPIFormat, prompt: String, assemblyAISpeechModel: String = "universal-3-pro", assemblyAILanguageDetection: Bool = true) {
         apiProviderConfig = config
         apiTranscriptionModel = model
@@ -112,6 +139,7 @@ final class TranscriptionService {
     func transcribe(buffers: sending [AVAudioPCMBuffer]) async -> String? {
         guard !buffers.isEmpty else {
             print("transcribe: No buffers provided")
+            cancelStreaming()
             return nil
         }
         state = .processing
@@ -123,6 +151,8 @@ final class TranscriptionService {
                 text = try await transcribeWithFluidAudio(buffers: buffers)
             case .appleSpeech:
                 text = try await appleSpeechActor.transcribe(buffers: buffers)
+            case .tinyASR:
+                text = try await transcribeWithTinyASR(buffers: buffers)
             case .apiProvider:
                 text = try await transcribeWithAPI(buffers: buffers)
             case nil:
@@ -153,6 +183,10 @@ final class TranscriptionService {
                 text = try await fluidAudioActor.transcribe(samples: samples)
             case .appleSpeech:
                 text = try await appleSpeechActor.transcribeFile(url: url)
+            case .tinyASR:
+                let converter = AudioConverter()
+                let samples = try converter.resampleAudioFile(url)
+                text = try await tinyASRActor.transcribe(samples: samples, languages: TinyASRModel.languages)
             case .apiProvider:
                 let audioData = try Data(contentsOf: url)
                 switch apiFormat {
@@ -551,6 +585,8 @@ final class TranscriptionService {
             return try await transcribeWithFluidAudio(buffers: buffers)
         case .appleSpeech:
             return try await appleSpeechActor.transcribe(buffers: buffers)
+        case .tinyASR:
+            return try await transcribeWithTinyASR(buffers: buffers)
         case .apiProvider, nil:
             throw TranscriptionError.modelNotLoaded
         }
@@ -570,6 +606,96 @@ final class TranscriptionService {
         }
 
         return try await fluidAudioActor.transcribe(samples: samples)
+    }
+
+    private func transcribeWithTinyASR(buffers: [AVAudioPCMBuffer]) async throws -> String {
+        // If a live session was running during the recording, its result is already (almost) done.
+        if streamContinuation != nil {
+            let streamed = await finishStreaming()
+            if let streamed, !streamed.isEmpty { return streamed }
+            print("TinyASR: streaming produced no text, falling back to full-recording pass")
+        }
+
+        let samples = extractSamples(from: buffers)
+        guard !samples.isEmpty else {
+            throw TranscriptionError.recordingEmpty
+        }
+        if Double(samples.count) / 16000.0 < 0.5 {
+            throw TranscriptionError.recordingEmpty
+        }
+        return try await tinyASRActor.transcribe(samples: samples, languages: TinyASRModel.languages)
+    }
+
+    // MARK: - Streaming (TinyASR)
+
+    /// True when the active engine can recognize while the user is still speaking.
+    var supportsStreaming: Bool { activeEngine == .tinyASR }
+
+    /// Starts a live recognition session. Call before audio capture starts; then pass every captured
+    /// buffer to `feedStreaming(_:)` and call `transcribe(buffers:)` as usual when recording ends.
+    func beginStreaming() async {
+        guard supportsStreaming else { return }
+        // Reset local state only: the actor's beginStream() discards any earlier session itself, and an
+        // unordered cancel task here could otherwise land after the new session starts.
+        streamContinuation?.finish()
+        streamFeederTask?.cancel()
+        streamContinuation = nil
+        streamFeederTask = nil
+        streamResampler = nil
+        do {
+            try await tinyASRActor.beginStream(languages: TinyASRModel.languages)
+        } catch {
+            print("TinyASR: streaming unavailable: \(error.localizedDescription)")
+            return
+        }
+
+        let (stream, continuation) = AsyncStream<[Float]>.makeStream()
+        streamResampler = StreamingResampler()
+        streamContinuation = continuation
+        livePartialText = nil
+
+        // Pushes are serialized here, off the audio path; the actor does the heavy lifting.
+        streamFeederTask = Task { [tinyASRActor] in
+            for await samples in stream {
+                if let text = await tinyASRActor.push(samples) {
+                    await MainActor.run { [weak self] in
+                        guard let self, self.streamContinuation != nil else { return }
+                        self.livePartialText = text.isEmpty ? nil : text
+                    }
+                }
+            }
+        }
+    }
+
+    /// Feed one captured microphone buffer (any sample rate) into the live session.
+    func feedStreaming(_ buffer: SendableAudioBuffer) {
+        guard let streamResampler, let streamContinuation else { return }
+        let samples = streamResampler.convert(buffer.buffer)
+        if !samples.isEmpty { streamContinuation.yield(samples) }
+    }
+
+    /// Ends the live session and returns the final text (with paragraph breaks, if enabled).
+    func finishStreaming() async -> String? {
+        guard let continuation = streamContinuation else { return nil }
+        continuation.finish()
+        await streamFeederTask?.value
+        streamContinuation = nil
+        streamFeederTask = nil
+        streamResampler = nil
+        let text = await tinyASRActor.finishStream()
+        livePartialText = nil
+        return text
+    }
+
+    /// Drops a live session without producing text (recording cancelled or failed to start).
+    func cancelStreaming() {
+        streamContinuation?.finish()
+        streamContinuation = nil
+        streamFeederTask?.cancel()
+        streamFeederTask = nil
+        streamResampler = nil
+        livePartialText = nil
+        Task { [tinyASRActor] in await tinyASRActor.cancelStream() }
     }
 
     private func detectLanguage(_ text: String) -> String? {
