@@ -21,11 +21,6 @@ struct CustomAction: Codable, Sendable, Identifiable {
     }
 
     func renderedPrompt(transcription: String, language: String, clipboard: String = "", targetLanguage: String = "") -> String {
-        promptTemplate
-            .replacingOccurrences(of: "{{transcription}}", with: transcription)
-            .replacingOccurrences(of: "{{userPrompt}}", with: transcription)
-            .replacingOccurrences(of: "{{language}}", with: language)
-            .replacingOccurrences(of: "{{clipboard}}", with: clipboard)
-            .replacingOccurrences(of: "{{targetLanguage}}", with: targetLanguage)
+        PromptRenderer.render(template: promptTemplate, transcription: transcription, language: language, clipboard: clipboard, targetLanguage: targetLanguage)
     }
 }
