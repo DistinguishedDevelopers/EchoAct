@@ -88,35 +88,72 @@ final class TranscriptionService {
     private var assemblyAISpeechModel: String = "universal-3-pro"
     private var assemblyAILanguageDetection: Bool = true
 
+    /// Download/preparation of Parakeet (plugin + models), independent of which engine is currently active, so it can
+    /// keep running while the user looks at other engines.
+    enum ParakeetPreparation: Equatable {
+        case idle
+        case preparing
+        case ready
+        case failed(String)
+    }
+
+    private(set) var parakeetPreparation: ParakeetPreparation = .idle
+    private var parakeetPrepareTask: Task<Void, Never>?
+
+    /// Starts downloading and loading Parakeet in the background (no-op if already running or done).
+    func prepareParakeet() {
+        if parakeetBridge != nil { parakeetPreparation = .ready; return }
+        guard parakeetPrepareTask == nil else { return }
+        parakeetPreparation = .preparing
+        parakeetPrepareTask = Task {
+            do {
+                // Downloads the plugin first if this is the first time Parakeet is used.
+                let bridge = try await parakeetPlugin.ensureLoaded()
+                try await bridge.loadModels()
+                parakeetBridge = bridge
+                parakeetPreparation = .ready
+                print("Parakeet models loaded successfully")
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    print("Parakeet preparation cancelled")
+                    parakeetPreparation = .idle
+                } else {
+                    print("Parakeet failed to prepare: \(error.localizedDescription)")
+                    parakeetPreparation = .failed(error.localizedDescription)
+                }
+            }
+            parakeetPrepareTask = nil
+        }
+    }
+
+    func cancelParakeetPreparation() {
+        parakeetPrepareTask?.cancel()
+    }
+
+    /// Makes Parakeet the active engine, preparing it first if needed.
     /// - Parameter fallbackToAppleSpeech: when Parakeet cannot be loaded, switch to Apple Speech (app startup). Onboarding
     ///   passes `false` so the user sees the error and can retry. A cancelled load just goes back to idle.
     func loadModels(fallbackToAppleSpeech: Bool = true) async {
         state = .loading
         print("Loading transcription models (Parakeet)...")
 
-        do {
-            // Downloads the plugin first if this is the first time Parakeet is used.
-            let bridge = try await parakeetPlugin.ensureLoaded()
-            try await bridge.loadModels()
-            parakeetBridge = bridge
-            print("Parakeet models loaded successfully")
+        prepareParakeet()
+        await parakeetPrepareTask?.value
 
+        switch parakeetPreparation {
+        case .ready:
             activeEngine = .fluidAudio
             state = .ready
             print("Transcription system ready (engine: Parakeet)")
-        } catch {
-            if Task.isCancelled || error is CancellationError {
-                print("Parakeet load cancelled")
-                state = .idle
-                return
-            }
-            print("Parakeet failed to load: \(error.localizedDescription)")
+        case .failed(let message):
             guard fallbackToAppleSpeech else {
-                state = .error(error.localizedDescription)
+                state = .error(message)
                 return
             }
             print("Falling back to Apple Speech...")
             await loadAppleSpeechFallback()
+        case .idle, .preparing:
+            state = .idle // cancelled
         }
     }
 

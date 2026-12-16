@@ -71,6 +71,9 @@ struct OnboardingView: View {
                 }
             }
         }
+        .onChange(of: transcription.parakeetPreparation) { _, new in
+            if new == .ready && selectedEngine == .fluidAudio { startLoad() }
+        }
         .padding(32)
         .frame(width: 540, height: 760)
         .sheet(isPresented: $showProviderSheet) {
@@ -375,7 +378,9 @@ struct OnboardingView: View {
         Button {
             selectedEngine = engine
             // Already downloaded earlier in this onboarding: switch back to it right away (no download needed).
-            if preparedEngines.contains(engine) { startLoad() }
+            if preparedEngines.contains(engine) || (engine == .fluidAudio && transcription.parakeetPreparation == .ready) {
+                startLoad()
+            }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -403,7 +408,6 @@ struct OnboardingView: View {
             )
         }
         .buttonStyle(.plain)
-        .disabled(transcription.state == .loading)
     }
 
     // MARK: - Step 3: LLM Provider & Translation
@@ -637,25 +641,52 @@ struct OnboardingView: View {
     /// Nothing is downloaded or enabled just by selecting an engine; the user starts it with an explicit button.
     @ViewBuilder
     private var engineSetupControl: some View {
-        let ready = transcription.state == .ready && transcription.activeEngine == selectedEngine
-        VStack(spacing: 8) {
-            if selectedEngine == .fluidAudio { ParakeetPluginStatusView(plugin: transcription.parakeetPlugin) }
-            switch transcription.state {
-            case .loading:
-                ProgressView(selectedEngine == .appleSpeech ? "Initializing..." : "Downloading and loading the model...")
-                if selectedEngine == .fluidAudio {
-                    Button("Cancel download") { loadTask?.cancel() }
+        if selectedEngine == .fluidAudio {
+            parakeetSetupControl
+        } else {
+            let ready = transcription.state == .ready && transcription.activeEngine == selectedEngine
+            VStack(spacing: 8) {
+                switch transcription.state {
+                case .loading:
+                    ProgressView(selectedEngine == .appleSpeech ? "Initializing..." : "Downloading and loading the model...")
+                case .error(let msg):
+                    Text(msg).font(.caption).foregroundStyle(.red)
+                    Button("Retry") { startLoad() }
+                default:
+                    if ready {
+                        Label(selectedEngine == .appleSpeech ? "Ready" : "Model ready", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Button(setupButtonTitle) { startLoad() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
-            case .error(let msg):
+            }
+        }
+    }
+
+    /// Parakeet downloads in the background independently of the selection, so leaving and coming back keeps showing progress.
+    @ViewBuilder
+    private var parakeetSetupControl: some View {
+        VStack(spacing: 8) {
+            switch transcription.parakeetPreparation {
+            case .idle:
+                Button(setupButtonTitle) { transcription.prepareParakeet() }
+                    .buttonStyle(.borderedProminent)
+            case .preparing:
+                ParakeetPluginStatusView(plugin: transcription.parakeetPlugin)
+                ProgressView("Downloading Parakeet (add-on, then ~600 MB of models)...")
+                Button("Cancel download") { transcription.cancelParakeetPreparation() }
+            case .failed(let msg):
                 Text(msg).font(.caption).foregroundStyle(.red)
-                Button("Retry") { startLoad() }
-            default:
-                if ready {
-                    Label(selectedEngine == .appleSpeech ? "Ready" : "Model ready", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                Button("Retry") { transcription.prepareParakeet() }
+            case .ready:
+                if transcription.state == .ready && transcription.activeEngine == .fluidAudio {
+                    Label("Model ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else if case .error(let msg) = transcription.state {
+                    Text(msg).font(.caption).foregroundStyle(.red)
                 } else {
-                    Button(setupButtonTitle) { startLoad() }
-                        .buttonStyle(.borderedProminent)
+                    ProgressView("Activating...")
                 }
             }
         }
