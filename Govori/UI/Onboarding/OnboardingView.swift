@@ -726,8 +726,16 @@ struct OnboardingView: View {
         return selectedEngine != .tinyASR || loadedTinyASR == tinyASRSignature
     }
 
+    /// The engine to save: the selected one if it is ready, otherwise any engine the user already set up
+    /// (they may have enabled one and then browsed other cards).
+    private var engineToSave: TranscriptionEngine? {
+        if selectedEngineReady { return selectedEngine }
+        if transcription.state == .ready { return transcription.activeEngine }
+        return nil
+    }
+
     private var canComplete: Bool {
-        permissions.microphoneGranted && selectedEngineReady
+        permissions.microphoneGranted && engineToSave != nil
     }
 
     /// Nothing is downloaded or enabled just by selecting an engine; the user starts it with an explicit button.
@@ -797,7 +805,7 @@ struct OnboardingView: View {
     }
 
     private func completeOnboarding() {
-        settings.transcriptionEngine = selectedEngine
+        if let engine = engineToSave { settings.transcriptionEngine = engine }
         if wantsLLM, let provider = llmProvider {
             settings.providers.append(provider)
             settings.defaultProviderName = provider.name
