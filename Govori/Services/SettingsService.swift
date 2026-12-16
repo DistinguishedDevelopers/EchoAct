@@ -120,6 +120,17 @@ final class SettingsService {
     var widgetCollapseDelay: TimeInterval {
         didSet { UserDefaults.standard.set(widgetCollapseDelay, forKey: "widgetCollapseDelay") }
     }
+    /// Custom widget status icons: an emoji, or an SF Symbol name. Empty = the default microphone icons.
+    var widgetIdleIcon: String {
+        didSet { UserDefaults.standard.set(widgetIdleIcon, forKey: "widgetIdleIcon") }
+    }
+    var widgetRecordingIcon: String {
+        didSet { UserDefaults.standard.set(widgetRecordingIcon, forKey: "widgetRecordingIcon") }
+    }
+    /// Slide the idle widget to the nearest screen edge, leaving a small tab visible.
+    var widgetAutoHide: Bool {
+        didSet { UserDefaults.standard.set(widgetAutoHide, forKey: "widgetAutoHide") }
+    }
 
     private let configURL: URL
 
@@ -180,6 +191,9 @@ final class SettingsService {
         self.defaultMode = defaults.string(forKey: "defaultMode") ?? TranscriptionMode.dictation.rawValue
         self.widgetVisible = defaults.object(forKey: "widgetVisible") == nil ? true : defaults.bool(forKey: "widgetVisible")
         self.widgetCollapseDelay = defaults.object(forKey: "widgetCollapseDelay") == nil ? 3.0 : defaults.double(forKey: "widgetCollapseDelay")
+        self.widgetIdleIcon = defaults.string(forKey: "widgetIdleIcon") ?? ""
+        self.widgetRecordingIcon = defaults.string(forKey: "widgetRecordingIcon") ?? ""
+        self.widgetAutoHide = defaults.object(forKey: "widgetAutoHide") == nil ? true : defaults.bool(forKey: "widgetAutoHide")
     }
 
     /// Migrate old predefined translate/smartFix settings into custom actions

@@ -8,6 +8,9 @@ import SwiftUI
 private final class DraggablePanel: NSPanel {
     private var mouseDownLocation: NSPoint?
 
+    /// Allow the panel to rest partly off-screen when docked to a screen edge.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
@@ -45,7 +48,10 @@ final class WidgetPanelController {
     private var hoverTracker: AnyObject?
     private weak var coordinator: AppCoordinator?
     var isExpanded = false {
-        didSet { updatePanelSize() }
+        didSet {
+            updatePanelSize()
+            updateDockState()
+        }
     }
     private var autoCollapseTask: Task<Void, Never>?
     var recentWidgetActions: [String] = []
@@ -55,6 +61,15 @@ final class WidgetPanelController {
     private var wasLLMProcessing = false
     private var hadLiveText = false
     private var transcriptionEventTask: Task<Void, Never>?
+
+    // Edge docking: when idle the panel slides to the nearest side of the screen, leaving a small tab visible.
+    private var isDocked = false
+    private var restFrame: NSRect?
+    private var dockTask: Task<Void, Never>?
+    private let dockState = WidgetDockState()
+    private var dockedMouseMonitors: [Any] = []
+    private let dockDelay: Duration = .seconds(2)
+    private let dockPeekWidth: CGFloat = 36 // 12 pt padding + the whole 16–20 pt status icon + a little margin
 
     init(coordinator: AppCoordinator) {
         self.coordinator = coordinator
@@ -85,6 +100,8 @@ final class WidgetPanelController {
             _ = coordinator.llm.isProcessing
             _ = coordinator.settings.widgetVisible
             _ = coordinator.transcription.livePartialText
+            _ = coordinator.transcription.state
+            _ = coordinator.settings.widgetAutoHide
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.handleServiceStateChange()
@@ -98,6 +115,7 @@ final class WidgetPanelController {
     private func handleTranscriptionEvent(_ event: TranscriptionEvent) {
         switch event {
         case .newTranscription:
+            undock()
             autoCollapseTask?.cancel()
             autoCollapseTask = nil
             isExpanded = true
@@ -138,6 +156,8 @@ final class WidgetPanelController {
 
         wasLLMProcessing = isLLMProcessing
 
+        updateDockState()
+
         // Live text appearing / disappearing while recording changes the collapsed panel height.
         let hasLiveText = coordinator.transcription.livePartialText != nil
         if hasLiveText != hadLiveText {
@@ -150,6 +170,9 @@ final class WidgetPanelController {
 
     func mouseEnteredPanel() {
         isMouseInside = true
+        dockTask?.cancel()
+        dockTask = nil
+        if isDocked { undock() }
         autoCollapseTask?.cancel()
         autoCollapseTask = nil
     }
@@ -158,6 +181,103 @@ final class WidgetPanelController {
         isMouseInside = false
         if isExpanded {
             scheduleAutoCollapse()
+        }
+        updateDockState()
+    }
+
+    // MARK: - Edge docking
+
+    /// The panel may hide only when nothing is happening and the user is not interacting with it.
+    private var canDock: Bool {
+        guard let coordinator else { return false }
+        switch coordinator.transcription.state {
+        case .recording, .processing, .loading, .error: return false
+        case .idle, .ready: break
+        }
+        return coordinator.settings.widgetAutoHide
+            && !coordinator.llm.isProcessing
+            && !isExpanded
+            && !isMouseInside
+    }
+
+    /// Reveal the widget when it becomes busy, or schedule hiding when it goes idle.
+    private func updateDockState() {
+        if canDock {
+            guard !isDocked, dockTask == nil else { return }
+            dockTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: self?.dockDelay ?? .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                self.dockTask = nil
+                if self.canDock { self.dock() }
+            }
+        } else {
+            dockTask?.cancel()
+            dockTask = nil
+            if isDocked { undock() }
+        }
+    }
+
+    private func dock() {
+        guard let panel, !isDocked else { return }
+        let screenFrame = (panel.screen ?? NSScreen.main)?.frame ?? panel.frame
+        let frame = panel.frame
+        var target = frame
+        if frame.midX >= screenFrame.midX {
+            target.origin.x = screenFrame.maxX - dockPeekWidth        // right edge
+            dockState.edge = .trailing
+        } else {
+            target.origin.x = screenFrame.minX - frame.width + dockPeekWidth // left edge
+            dockState.edge = .leading
+        }
+        restFrame = frame
+        isDocked = true
+        slide(panel, to: target)
+    }
+
+    /// Tracking areas are unreliable for a panel that slides under a stationary pointer or rests partly off-screen,
+    /// so also watch the pointer directly: reveal when it reaches the docked tab, and re-hide once it has left.
+    private func startWatchingMouse() {
+        stopWatchingMouse()
+        let check: () -> Void = { [weak self] in
+            guard let self, let panel = self.panel else { return }
+            let inside = panel.frame.contains(NSEvent.mouseLocation)
+            if self.isDocked, inside {
+                self.mouseEnteredPanel()
+            } else if !self.isDocked, self.isMouseInside, !inside {
+                self.mouseExitedPanel()
+            }
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { _ in
+            Task { @MainActor in check() }
+        }) {
+            dockedMouseMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { event in
+            check()
+            return event
+        }) {
+            dockedMouseMonitors.append(local)
+        }
+    }
+
+    private func stopWatchingMouse() {
+        dockedMouseMonitors.forEach { NSEvent.removeMonitor($0) }
+        dockedMouseMonitors.removeAll()
+    }
+
+    private func undock() {
+        guard let panel, isDocked, let frame = restFrame else { return }
+        isDocked = false
+        restFrame = nil
+        dockState.edge = nil
+        slide(panel, to: frame)
+    }
+
+    private func slide(_ panel: NSPanel, to frame: NSRect) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            panel.animator().setFrame(frame, display: true)
         }
     }
 
@@ -201,6 +321,7 @@ final class WidgetPanelController {
         panel.acceptsMouseMovedEvents = true
 
         let view = ReactiveWidgetView(
+            dockState: dockState,
             transcription: coordinator.transcription,
             audio: coordinator.audio,
             llm: coordinator.llm,
@@ -246,6 +367,8 @@ final class WidgetPanelController {
         panel.setFrameOrigin(NSPoint(x: screen.maxX - 300, y: screen.maxY - 120))
         panel.orderFrontRegardless()
         self.panel = panel
+        startWatchingMouse()
+        updateDockState()
     }
 
     private func updatePanelSize() {
@@ -262,13 +385,23 @@ final class WidgetPanelController {
             targetHeight = coordinator?.transcription.livePartialText != nil ? 150 : 100
         }
 
-        var frame = panel.frame
+        var frame = isDocked ? (restFrame ?? panel.frame) : panel.frame
         frame.origin.y += (frame.height - targetHeight)
         frame.size.height = targetHeight
+        if isDocked {
+            restFrame = frame
+            return
+        }
         panel.setFrame(frame, display: true, animate: true)
     }
 
     func hidePanel() {
+        dockTask?.cancel()
+        dockTask = nil
+        isDocked = false
+        restFrame = nil
+        dockState.edge = nil
+        stopWatchingMouse()
         panel?.close()
         panel = nil
     }

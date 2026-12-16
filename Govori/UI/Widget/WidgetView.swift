@@ -1,7 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Which screen edge the widget is currently docked to (nil = fully shown).
+@MainActor
+@Observable
+final class WidgetDockState {
+    var edge: HorizontalEdge?
+}
+
 struct ReactiveWidgetView: View {
+    let dockState: WidgetDockState
     let transcription: TranscriptionService
     let audio: AudioCaptureService
     let llm: LLMService
@@ -21,6 +29,9 @@ struct ReactiveWidgetView: View {
             micSensitivity: CGFloat(settings.micSensitivity),
             lastText: transcription.lastTranscription,
             livePartialText: transcription.livePartialText,
+            dockEdge: dockState.edge,
+            idleIcon: settings.widgetIdleIcon,
+            recordingIcon: settings.widgetRecordingIcon,
             processedText: transcription.lastProcessedText,
             llmError: llm.lastError,
             llmProcessing: llm.isProcessing,
@@ -44,6 +55,11 @@ struct WidgetView: View {
     let lastText: String?
     /// Text recognized so far while recording (streaming engines only).
     var livePartialText: String?
+    /// When docked to a screen edge only the status icon is shown, on the side that stays visible.
+    var dockEdge: HorizontalEdge?
+    /// Custom status icons (emoji or SF Symbol name); empty means the default microphone.
+    var idleIcon: String = ""
+    var recordingIcon: String = ""
     let processedText: String?
     let llmError: String?
     let llmProcessing: Bool
@@ -64,6 +80,13 @@ struct WidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let dockEdge {
+                HStack {
+                    if dockEdge == .leading { Spacer(minLength: 0) }
+                    statusIcon
+                    if dockEdge == .trailing { Spacer(minLength: 0) }
+                }
+            } else {
             HStack {
                 statusIcon
                 Text(statusText)
@@ -119,6 +142,7 @@ struct WidgetView: View {
                         .foregroundStyle(.primary.opacity(0.8))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
             }
         }
         .padding(12)
@@ -277,9 +301,13 @@ struct WidgetView: View {
         } else {
             switch state {
             case .recording:
-                Image(systemName: "mic.circle.fill")
-                    .foregroundStyle(.red)
-                    .symbolEffect(.pulse)
+                if let custom = customIcon(recordingIcon, tint: .red) {
+                    custom.symbolEffect(.pulse)
+                } else {
+                    Image(systemName: "mic.circle.fill")
+                        .foregroundStyle(.red)
+                        .symbolEffect(.pulse)
+                }
             case .processing:
                 ProgressView()
                     .scaleEffect(0.6)
@@ -287,10 +315,24 @@ struct WidgetView: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.yellow)
             default:
-                Image(systemName: "mic.fill")
-                    .foregroundStyle(.secondary)
+                if let custom = customIcon(idleIcon, tint: .secondary) {
+                    custom
+                } else {
+                    Image(systemName: "mic.fill")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
+    }
+
+    /// A user-chosen icon: an SF Symbol if the text names one, otherwise the text itself (emoji).
+    private func customIcon(_ text: String, tint: Color) -> AnyView? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if NSImage(systemSymbolName: trimmed, accessibilityDescription: nil) != nil {
+            return AnyView(Image(systemName: trimmed).foregroundStyle(tint))
+        }
+        return AnyView(Text(trimmed).font(.system(size: 14)).lineLimit(1).fixedSize())
     }
 
     private var statusText: String {
