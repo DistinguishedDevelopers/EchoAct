@@ -703,7 +703,9 @@ struct OnboardingView: View {
         switch selectedEngine {
         case .fluidAudio:
             transcription.parakeetPlugin.isReadyOnDisk ? "Use Parakeet (already downloaded)" : "Download Parakeet (~600 MB)"
-        case .tinyASR: "Download TinyASR model (~35 MB)"
+        case .tinyASR:
+            TinyASRModel(rawValue: tinyASRModel)?.isDownloaded(paragraphs: tinyASRParagraphs) == true
+                ? "Use TinyASR (already downloaded)" : "Download TinyASR model (~35 MB)"
         case .appleSpeech, .apiProvider: "Enable Apple Speech"
         }
     }

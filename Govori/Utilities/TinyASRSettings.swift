@@ -23,4 +23,17 @@ extension TinyASRModel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (value?.isEmpty ?? true) ? nil : value
     }
+
+    /// Files this bundle needs on disk (the TinyASR package downloads them on first use).
+    func requiredFiles(paragraphs: Bool) -> [String] {
+        ["\(rawValue).tzf", "silero_vad.onnx"] + (paragraphs ? ["tinypar.tpar"] : [])
+    }
+
+    /// Whether everything needed to run this bundle is already downloaded into `directory`.
+    func isDownloaded(in directory: URL = Constants.modelsDirectory.appendingPathComponent("tinyasr", isDirectory: true),
+                      paragraphs: Bool = TinyASRModel.paragraphsEnabled) -> Bool {
+        requiredFiles(paragraphs: paragraphs).allSatisfy {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
+    }
 }
