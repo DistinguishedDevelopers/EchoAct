@@ -68,6 +68,17 @@ struct OnboardingView: View {
                     Button("Back") { step -= 1 }
                 }
                 Spacer()
+                if step == 2, let reason = completionBlocker {
+                    // Spell out exactly what is missing and offer a way to get there.
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text(reason.message)
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                            .multilineTextAlignment(.trailing)
+                        Button(reason.action) { step = reason.step }
+                            .buttonStyle(.link)
+                    }
+                }
                 if step < 2 {
                     Button("Next") { step += 1 }
                         .buttonStyle(.borderedProminent)
@@ -734,8 +745,17 @@ struct OnboardingView: View {
         return nil
     }
 
-    private var canComplete: Bool {
-        permissions.microphoneGranted && engineToSave != nil
+    private var canComplete: Bool { completionBlocker == nil }
+
+    /// Why "Get Started" is disabled, and which step fixes it; nil when onboarding can be completed.
+    private var completionBlocker: (message: String, action: String, step: Int)? {
+        if !permissions.microphoneGranted {
+            return ("Microphone access is required. Grant it on the Permissions step.", "Go to Permissions", 0)
+        }
+        if engineToSave == nil {
+            return ("No speech engine is set up yet. Enable or download one on the Speech Recognition step.", "Go to Speech Recognition", 1)
+        }
+        return nil
     }
 
     /// Nothing is downloaded or enabled just by selecting an engine; the user starts it with an explicit button.
