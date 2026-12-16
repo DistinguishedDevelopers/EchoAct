@@ -239,7 +239,6 @@ struct OnboardingView: View {
             engineSetupControl
 
             if selectedEngineReady {
-                Divider()
                 engineTestSection
             }
         }
@@ -300,50 +299,53 @@ struct OnboardingView: View {
 
     // MARK: - Engine Test
 
+    /// Microphone button with a bubble beside it, styled like the floating widget: the bubble first explains the test and is
+    /// then replaced by what was recorded, transcribed, or what went wrong.
     @ViewBuilder
     private var engineTestSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Try it out — record a short clip to confirm everything works.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .center, spacing: 10) {
+            Button {
+                if testState == .recording { stopTestRecording() } else { startTestRecording() }
+            } label: {
+                Image(systemName: testState == .recording ? "stop.fill" : "mic.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(testState == .recording ? Color.white : Color.accentColor)
+                    .frame(width: 44, height: 44)
+                    .background(testState == .recording ? Color.red : Color.accentColor.opacity(0.15), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(testState == .sending)
+            .help(testState == .recording ? "Stop and transcribe" : "Record a short test")
 
-            HStack(spacing: 8) {
+            Group {
                 switch testState {
-                case .idle, .success, .failure:
-                    Button("Record & Test") { startTestRecording() }
+                case .idle:
+                    Text("Try it out: click the microphone and say something.")
+                        .foregroundStyle(.primary.opacity(0.6))
                 case .recording:
-                    Button("Stop & Send") { stopTestRecording() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
                     AudioLevelView(levels: audio.audioLevelHistory, sensitivity: 10)
                 case .sending:
-                    ProgressView().controlSize(.small)
-                    Text("Transcribing...").font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Transcribing...").foregroundStyle(.primary.opacity(0.7))
+                    }
+                case .success(let text):
+                    Text(text)
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                case .failure(let error):
+                    Text(error)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
                 }
             }
-
-            switch testState {
-            case .success(let text):
-                HStack(alignment: .top, spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text(text).font(.caption).textSelection(.enabled)
-                }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.green.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            case .failure(let error):
-                HStack(alignment: .top, spacing: 4) {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-                    Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-                }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.red.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            default:
-                EmptyView()
-            }
+            .font(.system(size: 12))
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .background(.thickMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 1)
         }
     }
 
@@ -406,10 +408,23 @@ struct OnboardingView: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .stroke(selectedEngine == engine ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 1)
+                    .stroke(
+                        engineIsReady(engine) ? Color.green : (selectedEngine == engine ? Color.accentColor : Color.secondary.opacity(0.3)),
+                        lineWidth: engineIsReady(engine) ? 2 : 1
+                    )
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// The engine has been set up during this onboarding (shown as a green outline on its card).
+    private func engineIsReady(_ engine: TranscriptionEngine) -> Bool {
+        switch engine {
+        case .fluidAudio: transcription.parakeetPreparation == .ready
+        case .tinyASR: preparedEngines.contains(.tinyASR) && loadedTinyASR == tinyASRSignature
+        case .appleSpeech: preparedEngines.contains(.appleSpeech)
+        case .apiProvider: false
+        }
     }
 
     // MARK: - Step 3: LLM Provider & Translation
@@ -663,10 +678,8 @@ struct OnboardingView: View {
                     Text(msg).font(.caption).foregroundStyle(.red)
                     Button("Retry") { startLoad() }
                 default:
-                    if ready {
-                        Label(selectedEngine == .appleSpeech ? "Ready" : "Model ready", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
+                    // When ready the engine's card gets a green outline instead of a label.
+                    if !ready {
                         Button(setupButtonTitle) { startLoad() }
                             .buttonStyle(.borderedProminent)
                     }
@@ -695,7 +708,7 @@ struct OnboardingView: View {
                 Button("Retry") { transcription.prepareParakeet() }
             case .ready:
                 if transcription.state == .ready && transcription.activeEngine == .fluidAudio {
-                    Label("Model ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    EmptyView()
                 } else if case .error(let msg) = transcription.state {
                     Text(msg).font(.caption).foregroundStyle(.red)
                 } else {
