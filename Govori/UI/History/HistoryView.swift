@@ -3,6 +3,7 @@ import SwiftUI
 struct HistoryView: View {
     var history: HistoryService
     var textInsertion: TextInsertionService
+    var settings: SettingsService
     var accessibilityGranted: Bool
 
     @State private var searchText = ""
@@ -94,7 +95,7 @@ struct HistoryView: View {
 
     private func reInsert(_ entry: TranscriptionEntry) {
         let text = entry.processedText ?? entry.text
-        textInsertion.insert(text: text, autoInsert: true)
+        textInsertion.insert(text: text, autoInsert: true, preserveClipboard: settings.preserveClipboard)
     }
 
     private func exportJSON() {
