@@ -319,7 +319,7 @@ final class AppCoordinator {
             transcription.lastTranscription = clipboard
             transcription.lastProcessedText = result
 
-            textInsertion.insert(text: result, autoInsert: settings.autoInsert)
+            textInsertion.insert(text: result, autoInsert: settings.autoInsert, preserveClipboard: settings.preserveClipboard)
 
             if !action.excludeFromHistory {
                 history.save(

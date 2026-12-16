@@ -111,6 +111,10 @@ final class SettingsService {
     var autoInsert: Bool {
         didSet { UserDefaults.standard.set(autoInsert, forKey: "autoInsert") }
     }
+    /// After auto-inserting, put the user's previous clipboard back (see `ClipboardSnapshot`).
+    var preserveClipboard: Bool {
+        didSet { UserDefaults.standard.set(preserveClipboard, forKey: "preserveClipboard") }
+    }
     var defaultMode: String {
         didSet { UserDefaults.standard.set(defaultMode, forKey: "defaultMode") }
     }
@@ -177,6 +181,7 @@ final class SettingsService {
         let defaults = UserDefaults.standard
         self.autoLaunch = defaults.bool(forKey: "autoLaunch")
         self.autoInsert = defaults.object(forKey: "autoInsert") == nil ? true : defaults.bool(forKey: "autoInsert")
+        self.preserveClipboard = defaults.bool(forKey: "preserveClipboard")
         self.defaultMode = defaults.string(forKey: "defaultMode") ?? TranscriptionMode.dictation.rawValue
         self.widgetVisible = defaults.object(forKey: "widgetVisible") == nil ? true : defaults.bool(forKey: "widgetVisible")
         self.widgetCollapseDelay = defaults.object(forKey: "widgetCollapseDelay") == nil ? 3.0 : defaults.double(forKey: "widgetCollapseDelay")

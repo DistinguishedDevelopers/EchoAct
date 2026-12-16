@@ -25,7 +25,7 @@ struct DictationHandler: ModeHandler {
         context.transcription.lastTranscription = text
         context.transcription.lastProcessedText = nil
         context.transcription.state = .ready
-        context.textInsertion.insert(text: text, autoInsert: context.settings.autoInsert)
+        context.textInsertion.insert(text: text, autoInsert: context.settings.autoInsert, preserveClipboard: context.settings.preserveClipboard)
         if !context.settings.dictationExcludeFromHistory {
             context.history?.save(
                 text: text,
@@ -61,7 +61,7 @@ struct AppleTranslateHandler: ModeHandler {
         context.transcription.lastTranscription = text
         context.transcription.lastProcessedText = translated
         context.transcription.state = .ready
-        context.textInsertion.insert(text: finalText, autoInsert: context.settings.autoInsert)
+        context.textInsertion.insert(text: finalText, autoInsert: context.settings.autoInsert, preserveClipboard: context.settings.preserveClipboard)
         context.history?.save(
             text: text,
             processedText: translated,
@@ -90,7 +90,7 @@ struct CustomActionHandler: ModeHandler {
         context.transcription.lastTranscription = text
         context.transcription.lastProcessedText = processedText
         context.transcription.state = .ready
-        context.textInsertion.insert(text: finalText, autoInsert: context.settings.autoInsert)
+        context.textInsertion.insert(text: finalText, autoInsert: context.settings.autoInsert, preserveClipboard: context.settings.preserveClipboard)
 
         if !action.excludeFromHistory {
             context.history?.save(

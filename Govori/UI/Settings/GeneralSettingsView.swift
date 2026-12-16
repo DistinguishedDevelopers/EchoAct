@@ -33,6 +33,11 @@ struct GeneralSettingsView: View {
                 Text("When disabled, text is only copied to clipboard.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Restore my clipboard after pasting", isOn: $settings.preserveClipboard)
+                    .disabled(!settings.autoInsert)
+                Text("Puts back whatever you had copied before dictation. Skipped if you copy something new in the meantime.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 Section("History") {
                 Toggle("Exclude dictation from history", isOn: $settings.dictationExcludeFromHistory)

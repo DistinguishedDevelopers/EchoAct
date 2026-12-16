@@ -276,6 +276,6 @@ final class WidgetPanelController {
     private func reInsertLastText() {
         guard let coordinator,
               let text = coordinator.transcription.lastProcessedText ?? coordinator.transcription.lastTranscription else { return }
-        coordinator.textInsertion.insert(text: text, autoInsert: true)
+        coordinator.textInsertion.insert(text: text, autoInsert: true, preserveClipboard: coordinator.settings.preserveClipboard)
     }
 }
