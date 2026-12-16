@@ -81,6 +81,10 @@ final class TranscriptionService {
     private var streamResampler: StreamingResampler?
     private var streamContinuation: AsyncStream<[Float]>.Continuation?
     private var streamFeederTask: Task<Void, Never>?
+    // Live preview for engines that only transcribe finished recordings (Apple Speech, Parakeet).
+    private var appleLiveSession: AppleLiveSession?
+    private var parakeetPreview: ParakeetPreviewState?
+    private var parakeetPreviewTask: Task<Void, Never>?
     private var apiProviderConfig: LLMProviderConfig?
     private var apiTranscriptionModel: String = "whisper-1"
     private var apiFormat: TranscriptionAPIFormat = .whisper
@@ -209,6 +213,8 @@ final class TranscriptionService {
             return nil
         }
         state = .processing
+        // The live preview must be fully stopped (no call in flight) before the final pass starts.
+        await endLivePreview()
 
         do {
             let text: String
@@ -697,9 +703,16 @@ final class TranscriptionService {
     /// True when the active engine can recognize while the user is still speaking.
     var supportsStreaming: Bool { activeEngine == .tinyASR }
 
+    /// Apple Speech and Parakeet transcribe the finished recording, but still show a live preview while recording.
+    var supportsLivePreview: Bool { activeEngine == .appleSpeech || activeEngine == .fluidAudio }
+
+    /// True when the widget can show text while the user speaks.
+    var showsLiveText: Bool { supportsStreaming || supportsLivePreview }
+
     /// Starts a live recognition session. Call before audio capture starts; then pass every captured
     /// buffer to `feedStreaming(_:)` and call `transcribe(buffers:)` as usual when recording ends.
     func beginStreaming() async {
+        if supportsLivePreview { await beginLivePreview(); return }
         guard supportsStreaming else { return }
         // Reset local state only: the actor's beginStream() discards any earlier session itself, and an
         // unordered cancel task here could otherwise land after the new session starts.
@@ -735,6 +748,12 @@ final class TranscriptionService {
 
     /// Feed one captured microphone buffer (any sample rate) into the live session.
     func feedStreaming(_ buffer: SendableAudioBuffer) {
+        if let appleLiveSession { appleLiveSession.append(buffer.buffer); return }
+        if let parakeetPreview {
+            let samples = parakeetPreview.resampler.convert(buffer.buffer)
+            if !samples.isEmpty { parakeetPreview.samples.append(contentsOf: samples) }
+            return
+        }
         guard let streamResampler, let streamContinuation else { return }
         let samples = streamResampler.convert(buffer.buffer)
         if !samples.isEmpty { streamContinuation.yield(samples) }
@@ -755,6 +774,11 @@ final class TranscriptionService {
 
     /// Drops a live session without producing text (recording cancelled or failed to start).
     func cancelStreaming() {
+        appleLiveSession?.cancel()
+        appleLiveSession = nil
+        parakeetPreview?.isActive = false
+        parakeetPreview = nil
+        parakeetPreviewTask = nil
         streamContinuation?.finish()
         streamContinuation = nil
         streamFeederTask?.cancel()
@@ -762,6 +786,55 @@ final class TranscriptionService {
         streamResampler = nil
         livePartialText = nil
         Task { [tinyASRActor] in await tinyASRActor.cancelStream() }
+    }
+
+    // MARK: - Live preview (Apple Speech, Parakeet)
+
+    private func beginLivePreview() async {
+        cancelStreaming()
+        livePartialText = nil
+        switch activeEngine {
+        case .appleSpeech:
+            appleLiveSession = await appleSpeechActor.makeLiveSession { [weak self] text in
+                Task { @MainActor in
+                    guard let self, self.appleLiveSession != nil else { return }
+                    self.livePartialText = text.isEmpty ? nil : text
+                }
+            }
+        case .fluidAudio:
+            guard let bridge = parakeetBridge else { return }
+            let state = ParakeetPreviewState()
+            parakeetPreview = state
+            parakeetPreviewTask = Task { @MainActor [weak self] in
+                // Re-transcribes the most recent audio every ~1.2 s; Parakeet is far faster than real time.
+                let window = 30 * 16_000
+                var lastCount = 0
+                while state.isActive {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    guard state.isActive else { break }
+                    let count = state.samples.count
+                    guard count - lastCount >= 8_000 else { continue } // at least 0.5 s of new audio
+                    lastCount = count
+                    let slice = Array(state.samples.suffix(window))
+                    guard let text = try? await bridge.transcribe(samples: slice), state.isActive else { continue }
+                    self?.livePartialText = text.isEmpty ? nil : text
+                }
+            }
+        default:
+            break
+        }
+    }
+
+    /// Stops the live preview and waits for any in-flight preview pass, so it cannot overlap the final transcription.
+    private func endLivePreview() async {
+        appleLiveSession?.cancel()
+        appleLiveSession = nil
+        parakeetPreview?.isActive = false
+        parakeetPreview = nil
+        let task = parakeetPreviewTask
+        parakeetPreviewTask = nil
+        await task?.value
+        livePartialText = nil
     }
 
     private func detectLanguage(_ text: String) -> String? {
@@ -797,4 +870,13 @@ final class TranscriptionService {
             return allSamples
         }
     }
+}
+
+
+/// Shared between the capture callback and the Parakeet preview loop; both run on the main actor.
+@MainActor
+final class ParakeetPreviewState {
+    let resampler = StreamingResampler()
+    var samples: [Float] = []
+    var isActive = true
 }

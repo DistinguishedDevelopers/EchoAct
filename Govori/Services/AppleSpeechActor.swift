@@ -33,6 +33,13 @@ actor AppleSpeechActor {
         return true
     }
 
+    /// Starts a live recognition session that reports partial text while audio is appended.
+    /// Only a preview: the final text still comes from `transcribe(buffers:)`.
+    func makeLiveSession(onText: @escaping @Sendable (String) -> Void) -> AppleLiveSession? {
+        guard let recognizer, recognizer.isAvailable else { return nil }
+        return AppleLiveSession(recognizer: recognizer, onText: onText)
+    }
+
     func transcribe(buffers: sending [AVAudioPCMBuffer]) async throws -> String {
         guard let recognizer, recognizer.isAvailable else {
             throw TranscriptionError.modelNotLoaded
@@ -156,5 +163,31 @@ actor AppleSpeechActor {
                 }
             }
         }
+    }
+}
+
+
+/// Feeds microphone buffers to `SFSpeechRecognizer` as they arrive and reports the running text.
+final class AppleLiveSession: @unchecked Sendable {
+    private let request = SFSpeechAudioBufferRecognitionRequest()
+    private var task: SFSpeechRecognitionTask?
+
+    init(recognizer: SFSpeechRecognizer, onText: @escaping @Sendable (String) -> Void) {
+        request.shouldReportPartialResults = true
+        request.taskHint = .dictation
+        task = recognizer.recognitionTask(with: request) { result, _ in
+            if let text = result?.bestTranscription.formattedString { onText(text) }
+        }
+    }
+
+    /// Safe to call from the audio-consumer thread; `SFSpeechAudioBufferRecognitionRequest` is thread-safe for appends.
+    func append(_ buffer: AVAudioPCMBuffer) {
+        request.append(buffer)
+    }
+
+    func cancel() {
+        request.endAudio()
+        task?.cancel()
+        task = nil
     }
 }
