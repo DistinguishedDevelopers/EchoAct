@@ -701,7 +701,8 @@ struct OnboardingView: View {
 
     private var setupButtonTitle: String {
         switch selectedEngine {
-        case .fluidAudio: "Download Parakeet (~600 MB)"
+        case .fluidAudio:
+            transcription.parakeetPlugin.isReadyOnDisk ? "Use Parakeet (already downloaded)" : "Download Parakeet (~600 MB)"
         case .tinyASR: "Download TinyASR model (~35 MB)"
         case .appleSpeech, .apiProvider: "Enable Apple Speech"
         }

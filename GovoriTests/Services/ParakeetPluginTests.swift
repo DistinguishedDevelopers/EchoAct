@@ -24,6 +24,11 @@ struct ParakeetPluginLocationTests {
         #expect(url?.absoluteString.hasSuffix("EchoAct-Parakeet-1.3.0-macOS-universal.dylib.sha256") == true)
     }
 
+    @Test("Models directory is where FluidAudio keeps the Parakeet v3 models")
+    func modelsDirectory() {
+        #expect(ParakeetPluginLocation.modelsDirectory.path.hasSuffix("FluidAudio/Models/parakeet-tdt-0.6b-v3"))
+    }
+
     @Test("Each version installs into its own folder")
     func installDirectories() {
         let a = ParakeetPluginLocation.installedURL(version: "1.3.0")

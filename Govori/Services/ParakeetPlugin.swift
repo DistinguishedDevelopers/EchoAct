@@ -38,6 +38,13 @@ enum ParakeetPluginLocation {
         Constants.appSupportDirectory.appendingPathComponent("Plugins/Parakeet", isDirectory: true)
     }
 
+    /// Where FluidAudio (inside the plugin) keeps the Parakeet v3 models. Used only as a hint to tell the user the
+    /// models are already on disk; the plugin itself decides what to download.
+    static var modelsDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FluidAudio/Models/parakeet-tdt-0.6b-v3", isDirectory: true)
+    }
+
     static func installDirectory(version: String) -> URL {
         rootDirectory.appendingPathComponent(version, isDirectory: true)
     }
@@ -279,6 +286,12 @@ final class ParakeetPluginManager {
     }
 
     var isInstalled: Bool { status == .installed }
+
+    /// The plugin and the Parakeet models are both already on disk, so using Parakeet needs no download.
+    var isReadyOnDisk: Bool {
+        isInstalled && FileManager.default.fileExists(
+            atPath: ParakeetPluginLocation.modelsDirectory.appendingPathComponent("Encoder.mlmodelc").path)
+    }
 
     /// Whether the loaded plugin can abort its model download (see `ParakeetPluginBridge.supportsCancel`).
     var canCancelModelDownload: Bool { bridge?.supportsCancel ?? false }
