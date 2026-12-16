@@ -179,7 +179,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline)
                 Text(subtitle)
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -339,7 +339,7 @@ struct OnboardingView: View {
                         .textSelection(.enabled)
                 }
             }
-            .font(.system(size: 12))
+            .font(.system(size: 13))
             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
@@ -393,7 +393,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -438,7 +438,7 @@ struct OnboardingView: View {
                 Text("Apple Translate")
                     .font(.headline)
                 Text("Built-in on-device translation, no API needed.")
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 12) {
@@ -468,7 +468,7 @@ struct OnboardingView: View {
                 Text("An OpenAI-compatible LLM provider enables Smart Fix, custom actions, and LLM-powered translation.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
-                    .font(.caption)
+                    .font(.callout)
 
                 Toggle("Set up an LLM provider now", isOn: $wantsLLM)
 
@@ -478,7 +478,7 @@ struct OnboardingView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(provider.name).font(.headline)
                                 Text("\(provider.model) · \(provider.baseURL)")
-                                    .font(.caption)
+                                    .font(.callout)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -516,16 +516,16 @@ struct OnboardingView: View {
                 ProgressView()
                     .scaleEffect(0.6)
                 Text("Checking \(sourceName) -> \(targetName)...")
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
             }
         case .installed:
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                    .font(.caption)
+                    .font(.callout)
                 Text("\(sourceName) -> \(targetName) is ready.")
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(.green)
             }
         case .needsDownload:
@@ -533,21 +533,21 @@ struct OnboardingView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.down.circle.fill")
                         .foregroundStyle(.orange)
-                        .font(.caption)
+                        .font(.callout)
                     Text(needsDownloadDetail ?? "\(sourceName) -> \(targetName) needs to be downloaded.")
-                        .font(.caption2)
+                        .font(.callout)
                         .foregroundStyle(.orange)
                 }
                 HStack(spacing: 12) {
                     Button("Download Languages") { triggerDownload() }
-                        .font(.caption2)
+                        .font(.callout)
                     Button("Open System Settings") { openTranslationSettings() }
-                        .font(.caption2)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 if let downloadError {
                     Text(downloadError)
-                        .font(.caption2)
+                        .font(.callout)
                         .foregroundStyle(.red)
                 }
             }
@@ -555,14 +555,14 @@ struct OnboardingView: View {
             HStack(spacing: 4) {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.red)
-                    .font(.caption)
+                    .font(.callout)
                 Text("\(sourceName) -> \(targetName) is not supported.")
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(.red)
             }
         case .unavailable:
             Text("Apple Translation requires macOS 15 or later.")
-                .font(.caption2)
+                .font(.callout)
                 .foregroundStyle(.secondary)
         case .unknown:
             EmptyView()
@@ -680,7 +680,7 @@ struct OnboardingView: View {
                 case .loading:
                     ProgressView(selectedEngine == .appleSpeech ? "Initializing..." : "Downloading and loading the model...")
                 case .error(let msg):
-                    Text(msg).font(.caption).foregroundStyle(.red)
+                    Text(msg).font(.callout).foregroundStyle(.red)
                     Button("Retry") { startLoad() }
                 default:
                     // When ready the engine's card gets a green outline instead of a label.
@@ -709,13 +709,13 @@ struct OnboardingView: View {
                     Button("Cancel download") { transcription.cancelParakeetPreparation() }
                 }
             case .failed(let msg):
-                Text(msg).font(.caption).foregroundStyle(.red)
+                Text(msg).font(.callout).foregroundStyle(.red)
                 Button("Retry") { transcription.prepareParakeet() }
             case .ready:
                 if transcription.state == .ready && transcription.activeEngine == .fluidAudio {
                     EmptyView()
                 } else if case .error(let msg) = transcription.state {
-                    Text(msg).font(.caption).foregroundStyle(.red)
+                    Text(msg).font(.callout).foregroundStyle(.red)
                 } else {
                     ProgressView("Activating...")
                 }
