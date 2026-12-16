@@ -14,7 +14,7 @@ struct EchoActConfig: Codable {
     var assemblyAILanguageDetection: Bool?
     var inputDeviceID: String?
     var micSensitivity: Float?
-    var translationSourceLanguage: String = "auto"
+    var translationSourceLanguage: String = "es"
     var translationTargetLanguage: String = "en"
     var dictationExcludeFromHistory: Bool = false
     var actionsSeeded: Bool = false
