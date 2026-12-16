@@ -213,8 +213,8 @@ final class AppCoordinator {
         activeSession = session
 
         Task {
-            // Streaming engines (TinyASR) recognize while the user speaks; others transcribe after release.
-            let streaming = transcription.supportsStreaming
+            // Every local engine shows live text while the user speaks (TinyASR also produces its final text that way).
+            let streaming = transcription.showsLiveText
             if streaming { await transcription.beginStreaming() }
 
             var onBuffer: (@MainActor (SendableAudioBuffer) -> Void)?
