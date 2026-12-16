@@ -23,6 +23,7 @@ struct OnboardingView: View {
     @AppStorage(TinyASRModel.languagesKey) private var tinyASRLanguages: String = ""
     @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
     @State private var wantsLLM = false
+    @State private var useAppleTranslate = true
     @State private var showProviderSheet = false
     @State private var llmProvider: LLMProviderConfig?
     @State private var permissionCheckTimer: Timer?
@@ -379,13 +380,22 @@ struct OnboardingView: View {
     }
 
     private func engineOption(engine: TranscriptionEngine, title: String, subtitle: String, icon: String) -> some View {
-        Button {
+        optionCard(
+            title: title, subtitle: subtitle, icon: icon,
+            isSelected: selectedEngine == engine, isReady: engineIsReady(engine)
+        ) {
             selectedEngine = engine
             // Already downloaded earlier in this onboarding: switch back to it right away (no download needed).
             if preparedEngines.contains(engine) || (engine == .fluidAudio && transcription.parakeetPreparation == .ready) {
                 startLoad()
             }
-        } label: {
+        }
+    }
+
+    /// A selectable card shared by the speech and translation pages: blue when selected, green outline when set up.
+    private func optionCard(title: String, subtitle: String, icon: String, isSelected: Bool, isReady: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.title2)
@@ -395,22 +405,23 @@ struct OnboardingView: View {
                     Text(subtitle)
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
                 }
                 Spacer()
-                if selectedEngine == engine {
+                if isSelected {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.blue)
                 }
             }
             .padding(10)
-            .background(selectedEngine == engine ? Color.accentColor.opacity(0.1) : Color.clear)
+            .background(isSelected ? Color.accentColor.opacity(0.1) : Color.clear)
             .contentShape(Rectangle())
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(
-                        engineIsReady(engine) ? Color.green : (selectedEngine == engine ? Color.accentColor : Color.secondary.opacity(0.3)),
-                        lineWidth: engineIsReady(engine) ? 2 : 1
+                        isReady ? Color.green : (isSelected ? Color.accentColor : Color.secondary.opacity(0.3)),
+                        lineWidth: isReady ? 2 : 1
                     )
             )
         }
@@ -433,65 +444,71 @@ struct OnboardingView: View {
         VStack(spacing: 14) {
             stepHeader(icon: "brain.head.profile.fill", color: .purple, title: "Translation & Smart Processing")
 
-            // Apple's built-in translation first (no setup needed), then the optional LLM provider.
-            VStack(spacing: 6) {
-                Text("Apple Translate")
-                    .font(.headline)
-                Text("Built-in on-device translation, no API needed.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            Text("Choose what you want to set up now. You can pick both and change this later in Settings.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .font(.callout)
 
-                HStack(spacing: 12) {
-                    Picker("From", selection: $settings.translationSourceLanguage) {
-                        Text("Auto-detect").tag("auto")
-                        ForEach(TranslationLanguage.supported) { lang in
-                            Text(lang.name).tag(lang.code)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    Picker("To", selection: $settings.translationTargetLanguage) {
-                        ForEach(TranslationLanguage.supported) { lang in
-                            Text(lang.name).tag(lang.code)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+            VStack(spacing: 10) {
+                optionCard(
+                    title: "Apple Translate",
+                    subtitle: "Built-in on-device translation, no API needed.",
+                    icon: "globe",
+                    isSelected: useAppleTranslate,
+                    isReady: useAppleTranslate && langPairStatus == .installed
+                ) { useAppleTranslate.toggle() }
 
-                appleTranslationStatus
+                optionCard(
+                    title: "LLM Translation & Smart Processing",
+                    subtitle: "An OpenAI-compatible provider enables Smart Fix, custom actions and LLM-powered translation.",
+                    icon: "brain.head.profile",
+                    isSelected: wantsLLM,
+                    isReady: wantsLLM && llmProvider != nil
+                ) { wantsLLM.toggle() }
             }
 
-            Divider()
-
-            VStack(spacing: 8) {
-                Text("LLM Translation & Smart Processing")
-                    .font(.headline)
-                Text("An OpenAI-compatible LLM provider enables Smart Fix, custom actions, and LLM-powered translation.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
-
-                Toggle("Set up an LLM provider now", isOn: $wantsLLM)
-
-                if wantsLLM {
-                    if let provider = llmProvider {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(provider.name).font(.headline)
-                                Text("\(provider.model) · \(provider.baseURL)")
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+            // Settings of the selected options appear below the cards, like on the speech recognition page.
+            if useAppleTranslate {
+                VStack(spacing: 6) {
+                    HStack(spacing: 12) {
+                        Picker("From", selection: $settings.translationSourceLanguage) {
+                            Text("Auto-detect").tag("auto")
+                            ForEach(TranslationLanguage.supported) { lang in
+                                Text(lang.name).tag(lang.code)
                             }
-                            Spacer()
-                            Button("Edit") { showProviderSheet = true }
                         }
-                        .padding(8)
-                        .background(Color.green.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    } else {
-                        Button("Configure Provider") { showProviderSheet = true }
-                            .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity)
+                        Picker("To", selection: $settings.translationTargetLanguage) {
+                            ForEach(TranslationLanguage.supported) { lang in
+                                Text(lang.name).tag(lang.code)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                     }
+
+                    appleTranslationStatus
+                }
+            }
+
+            if wantsLLM {
+                if let provider = llmProvider {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(provider.name).font(.headline)
+                            Text("\(provider.model) · \(provider.baseURL)")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button("Edit") { showProviderSheet = true }
+                    }
+                    .padding(8)
+                    .background(Color.green.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    Button("Configure Provider") { showProviderSheet = true }
+                        .buttonStyle(.borderedProminent)
                 }
             }
         }
