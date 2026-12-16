@@ -34,7 +34,7 @@ final class LLMService {
         let clipboard = action.usesClipboard
             ? (NSPasteboard.general.string(forType: .string) ?? "")
             : ""
-        let rendered = renderTemplate(action.promptTemplate, transcription: text, language: nil, targetLanguage: settings.translationTargetLanguage, clipboard: clipboard)
+        let rendered = PromptRenderer.render(template: action.promptTemplate, transcription: text, language: "unknown", clipboard: clipboard, targetLanguage: settings.translationTargetLanguage)
         print("📝 Rendered prompt: \(rendered.prefix(200))")
 
         activeActionName = action.name
@@ -58,17 +58,8 @@ final class LLMService {
     ) async throws -> String {
         let provider = OpenAICompatibleProvider(config: providerConfig)
         let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
-        let rendered = renderTemplate(prompt, transcription: testText, language: "auto-detect", targetLanguage: targetLanguage, clipboard: clipboard)
+        let rendered = PromptRenderer.render(template: prompt, transcription: testText, language: "auto-detect", clipboard: clipboard, targetLanguage: targetLanguage)
         return try await provider.process(systemPrompt: "You are a helpful assistant.", userMessage: rendered)
-    }
-
-    private func renderTemplate(_ template: String, transcription: String, language: String?, targetLanguage: String, clipboard: String = "") -> String {
-        template
-            .replacingOccurrences(of: "{{transcription}}", with: transcription)
-            .replacingOccurrences(of: "{{userPrompt}}", with: transcription)
-            .replacingOccurrences(of: "{{language}}", with: language ?? "unknown")
-            .replacingOccurrences(of: "{{targetLanguage}}", with: targetLanguage)
-            .replacingOccurrences(of: "{{clipboard}}", with: clipboard)
     }
 
     private func processWithFallback(provider: any LLMProvider, systemPrompt: String, userMessage: String, fallback: String, timeout: TimeInterval) async -> String {
