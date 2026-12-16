@@ -433,37 +433,7 @@ struct OnboardingView: View {
         VStack(spacing: 14) {
             stepHeader(icon: "brain.head.profile.fill", color: .purple, title: "Translation & Smart Processing")
 
-            Text("An OpenAI-compatible LLM provider enables Smart Fix, custom actions, and LLM-powered translation.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .font(.callout)
-
-            Toggle("Set up an LLM provider now", isOn: $wantsLLM)
-
-            if wantsLLM {
-                if let provider = llmProvider {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(provider.name).font(.headline)
-                            Text("\(provider.model) · \(provider.baseURL)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Button("Edit") { showProviderSheet = true }
-                    }
-                    .padding(8)
-                    .background(Color.green.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                } else {
-                    Button("Configure Provider") { showProviderSheet = true }
-                        .buttonStyle(.borderedProminent)
-                }
-            }
-
-            Divider()
-
+            // Apple's built-in translation first (no setup needed), then the optional LLM provider.
             VStack(spacing: 6) {
                 Text("Apple Translate")
                     .font(.headline)
@@ -488,6 +458,41 @@ struct OnboardingView: View {
                 }
 
                 appleTranslationStatus
+            }
+
+            Divider()
+
+            VStack(spacing: 8) {
+                Text("LLM Translation & Smart Processing")
+                    .font(.headline)
+                Text("An OpenAI-compatible LLM provider enables Smart Fix, custom actions, and LLM-powered translation.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
+
+                Toggle("Set up an LLM provider now", isOn: $wantsLLM)
+
+                if wantsLLM {
+                    if let provider = llmProvider {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(provider.name).font(.headline)
+                                Text("\(provider.model) · \(provider.baseURL)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button("Edit") { showProviderSheet = true }
+                        }
+                        .padding(8)
+                        .background(Color.green.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Button("Configure Provider") { showProviderSheet = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
             }
         }
     }
