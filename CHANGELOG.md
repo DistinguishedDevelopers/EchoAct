@@ -4,6 +4,28 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [1.3.1] - 2026-12-16
+
+### Changed
+- **No longer sandboxed** — macOS does not show the Accessibility permission prompt to sandboxed apps, so auto-insert
+  could not be enabled on a clean install. EchoAct now asks for Accessibility normally. Settings and history are kept in
+  `~/Library/Application Support/EchoAct`; settings saved by 1.3.0 (which lived in the app's old sandbox container) are
+  not carried over.
+- **Onboarding** — choosing a speech engine no longer downloads or asks for permission by itself. Each engine has its own
+  Enable / Download button, Parakeet downloads in the background (you can look at other engines meanwhile), engines you
+  already set up stay ready when you switch back, and the test result is cleared when you switch engines. The window is
+  taller and page icons sit beside the titles so the test fits without scrolling.
+- The onboarding and Settings windows now come to the front when opened.
+
+### Fixed
+- The Accessibility and Microphone **Grant** buttons did nothing when macOS had already answered or no prompt was shown;
+  they now open the matching System Settings pane when needed.
+- A Parakeet failure during onboarding now shows the error with Retry instead of silently switching to Apple Speech.
+
+### Added
+- Parakeet downloads can be cancelled (stopping the large model download needs the 1.3.1 add-on, so it is offered once
+  the add-on supports it).
+
 ## [1.3.0] - 2026-12-15
 
 ### Changed

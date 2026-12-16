@@ -71,6 +71,10 @@ struct OnboardingView: View {
                 }
             }
         }
+        .onChange(of: selectedEngine) { _, _ in
+            // A previous engine's test result says nothing about the newly selected one.
+            if testState != .recording && testState != .sending { testState = .idle }
+        }
         .onChange(of: transcription.parakeetPreparation) { _, new in
             if new == .ready && selectedEngine == .fluidAudio { startLoad() }
         }

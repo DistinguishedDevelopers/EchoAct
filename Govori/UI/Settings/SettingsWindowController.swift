@@ -67,8 +67,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
 
     private func activateWindow(_ window: NSWindow) {
         NSApp.setActivationPolicy(.regular)
+        // Plain activation can leave the window behind the frontmost app when opened from the menu bar.
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        NSRunningApplication.current.activate()
+        window.orderFrontRegardless()
     }
 
     // MARK: - NSToolbarDelegate
