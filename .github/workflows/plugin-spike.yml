@@ -29,7 +29,9 @@ jobs:
       - name: Strip and sign
         run: |
           mkdir -p out
-          cp Plugins/ParakeetPlugin/.build/out/Products/Release/libParakeetPlugin.dylib out/libParakeetPlugin.dylib
+          BIN=$(cd Plugins/ParakeetPlugin && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
+          echo "bin path: $BIN"
+          cp "$BIN/libParakeetPlugin.dylib" out/libParakeetPlugin.dylib
           strip -x out/libParakeetPlugin.dylib
           codesign --force --options runtime --timestamp -s "Developer ID Application" out/libParakeetPlugin.dylib
           codesign -dvv out/libParakeetPlugin.dylib
