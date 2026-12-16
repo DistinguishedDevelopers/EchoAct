@@ -2,15 +2,6 @@
   "originHash" : "6be7bad17b9844ec5dd1af4fae57b6d40bd50afce75b139fec2bc624947ff0c6",
   "pins" : [
     {
-      "identity" : "fluidaudio",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/FluidInference/FluidAudio.git",
-      "state" : {
-        "revision" : "d9eef864d29783fc22754b12090631da5388c3a9",
-        "version" : "0.13.4"
-      }
-    },
-    {
       "identity" : "tinyasr-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/DistinguishedDevelopers/TinyASR-Swift.git",

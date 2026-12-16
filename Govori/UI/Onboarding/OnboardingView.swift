@@ -208,7 +208,7 @@ struct OnboardingView: View {
                 engineOption(
                     engine: .fluidAudio,
                     title: "Parakeet TDT v3",
-                    subtitle: "Higher accuracy model. One-time download (~600 MB).",
+                    subtitle: "Higher accuracy model. One-time download (~600 MB, plus a small ~6 MB add-on).",
                     icon: "arrow.down.circle"
                 )
                 engineOption(
@@ -222,6 +222,7 @@ struct OnboardingView: View {
             if selectedEngine == .tinyASR {
                 tinyASRSetup
             } else if selectedEngine == .fluidAudio {
+                ParakeetPluginStatusView(plugin: transcription.parakeetPlugin)
                 switch transcription.state {
                 case .loading:
                     ProgressView("Loading model...")

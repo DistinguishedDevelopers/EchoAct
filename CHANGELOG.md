@@ -4,6 +4,13 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [Unreleased]
+
+### Changed
+- **Smaller app** — the Parakeet engine (FluidAudio) is no longer built into EchoAct. It is a separate add-on that is
+  downloaded the first time you pick Parakeet (about 6 MB, then the speech models). The download is checked against a
+  SHA-256 checksum and must be signed by the same developer as the app. Other engines are unaffected.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
