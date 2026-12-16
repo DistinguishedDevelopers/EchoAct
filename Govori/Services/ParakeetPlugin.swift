@@ -149,9 +149,20 @@ final class ParakeetPluginBridge: @unchecked Sendable {
     private typealias CancelFn = @convention(c) () -> Void
 
     /// Carries the continuation through the C callback's `void *` context.
-    private final class Box {
-        let continuation: CheckedContinuation<String?, Error>
+    private final class Box: @unchecked Sendable {
+        private let continuation: CheckedContinuation<String?, Error>
+        private let lock = NSLock()
+        private var finished = false
         init(_ continuation: CheckedContinuation<String?, Error>) { self.continuation = continuation }
+
+        /// Resumes the waiting caller once; later results (e.g. the plugin's late answer after a cancel) are dropped.
+        func finish(_ result: Result<String?, Error>) {
+            lock.lock()
+            let alreadyDone = finished
+            finished = true
+            lock.unlock()
+            if !alreadyDone { continuation.resume(with: result) }
+        }
     }
 
     private static let callback: Callback = { context, status, text in
@@ -159,9 +170,9 @@ final class ParakeetPluginBridge: @unchecked Sendable {
         let box = Unmanaged<Box>.fromOpaque(context).takeRetainedValue()
         let message = text.map { String(cString: $0) }
         if status == 0 {
-            box.continuation.resume(returning: message)
+            box.finish(.success(message))
         } else {
-            box.continuation.resume(throwing: ParakeetPluginError.failed(message ?? "Unknown error"))
+            box.finish(.failure(ParakeetPluginError.failed(message ?? "Unknown error")))
         }
     }
 
@@ -193,11 +204,24 @@ final class ParakeetPluginBridge: @unchecked Sendable {
 
     /// Downloads (first time) and loads the Parakeet models inside the plugin.
     func loadModels() async throws {
-        // Cancelling the calling task stops the plugin's model download; the plugin then reports a failure.
+        // On cancel, ask the plugin to stop (plugins without cancel support keep downloading in the background) and
+        // return to the caller right away instead of waiting for the plugin's answer.
+        let holder = BoxHolder()
         try await withTaskCancellationHandler {
-            _ = try await call { [loadFn] context in loadFn(Self.callback, context) }
+            _ = try await call(holder: holder) { [loadFn] context in loadFn(Self.callback, context) }
         } onCancel: { [cancelFn] in
             cancelFn?()
+            holder.box?.finish(.failure(CancellationError()))
+        }
+    }
+
+    /// Lets the cancellation handler reach the pending call's box.
+    private final class BoxHolder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _box: Box?
+        var box: Box? {
+            get { lock.lock(); defer { lock.unlock() }; return _box }
+            set { lock.lock(); defer { lock.unlock() }; _box = newValue }
         }
     }
 
@@ -213,9 +237,15 @@ final class ParakeetPluginBridge: @unchecked Sendable {
         unloadFn()
     }
 
-    private func call(_ start: (UnsafeMutableRawPointer) -> Void) async throws -> String? {
+    private func call(holder: BoxHolder? = nil, _ start: (UnsafeMutableRawPointer) -> Void) async throws -> String? {
         try await withCheckedThrowingContinuation { continuation in
-            let context = Unmanaged.passRetained(Box(continuation)).toOpaque()
+            let box = Box(continuation)
+            holder?.box = box
+            if Task.isCancelled {
+                box.finish(.failure(CancellationError()))
+                return
+            }
+            let context = Unmanaged.passRetained(box).toOpaque()
             start(context)
         }
     }
