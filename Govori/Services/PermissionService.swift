@@ -17,12 +17,14 @@ final class PermissionService {
         checkAccessibility()
     }
 
-    func requestMicrophone() async {
+    func requestMicrophone(openSettingsIfDenied: Bool = false) async {
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         
         // If already determined (authorized, denied, or restricted), just update the flag
         if status != .notDetermined {
             microphoneGranted = status == .authorized
+            // macOS never shows the prompt again once the user has answered, so send them to the setting instead.
+            if !microphoneGranted && openSettingsIfDenied { openMicrophoneSettings() }
             return
         }
         
@@ -41,6 +43,13 @@ final class PermissionService {
     func promptAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
+        // The system prompt is not shown when a stale entry exists or after it was dismissed once; in that case
+        // nothing visible happens, so also open the Accessibility pane where the user can enable EchoAct.
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            checkAccessibility()
+            if !accessibilityGranted { openAccessibilitySettings() }
+        }
     }
 
     func openMicrophoneSettings() {

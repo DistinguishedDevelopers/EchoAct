@@ -130,7 +130,7 @@ struct OnboardingView: View {
                     subtitle: "Required to transcribe your voice",
                     granted: permissions.microphoneGranted
                 ) {
-                    Task { await permissions.requestMicrophone() }
+                    Task { await permissions.requestMicrophone(openSettingsIfDenied: true) }
                 }
 
                 permissionRow(
