@@ -17,6 +17,8 @@ struct OnboardingView: View {
     /// Engines that finished loading during this onboarding; selecting one again reactivates it without asking to download.
     @State private var preparedEngines: Set<TranscriptionEngine> = []
     @State private var loadTask: Task<Void, Never>?
+    /// The TinyASR language bundle + paragraph setting that is currently loaded (nil until TinyASR was set up).
+    @State private var loadedTinyASR: String?
     @AppStorage(TinyASRModel.userDefaultsKey) private var tinyASRModel: String = TinyASRModel.default.rawValue
     @AppStorage(TinyASRModel.languagesKey) private var tinyASRLanguages: String = ""
     @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
@@ -232,10 +234,11 @@ struct OnboardingView: View {
                 )
             }
 
-            if selectedEngine == .tinyASR { tinyASRSetup }
+            // Language options only make sense once the engine exists; changing the bundle later asks for its own download.
+            if selectedEngine == .tinyASR && preparedEngines.contains(.tinyASR) { tinyASRSetup }
             engineSetupControl
 
-            if transcription.state == .ready && transcription.activeEngine == selectedEngine {
+            if selectedEngineReady {
                 Divider()
                 engineTestSection
             }
@@ -248,36 +251,31 @@ struct OnboardingView: View {
     @ViewBuilder
     private var tinyASRSetup: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // The language bundle decides which model is downloaded, so it is chosen before the download button.
+            // Picking another bundle than the loaded one brings back the Download / Use button for it.
             Picker("Languages", selection: $tinyASRModel) {
                 ForEach(TinyASRModel.allCases) { model in
                     Text(model.displayName).tag(model.rawValue)
                 }
             }
-            .onChange(of: tinyASRModel) { _, _ in reloadTinyASR() }
 
             TextField("Restrict to", text: $tinyASRLanguages, prompt: Text("optional, e.g. en,ru"))
                 .help("Restricting avoids similar languages (Russian/Ukrainian) being mixed up. Leave empty to recognize all languages of the selection.")
 
             Toggle("Paragraph breaks in long dictations", isOn: $tinyASRParagraphs)
-                .onChange(of: tinyASRParagraphs) { _, _ in reloadTinyASR() }
         }
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    private func reloadTinyASR() {
-        guard selectedEngine == .tinyASR, transcription.activeEngine == .tinyASR else { return }
-        Task { await transcription.loadTinyASR() }
-    }
-
     private func startLoad() {
         let engine = selectedEngine
+        let tinySignature = tinyASRSignature
         loadTask = Task {
             await loadSelectedEngine()
             if transcription.state == .ready && transcription.activeEngine == engine {
                 preparedEngines.insert(engine)
+                if engine == .tinyASR { loadedTinyASR = tinySignature }
             }
             loadTask = nil
         }
@@ -638,8 +636,16 @@ struct OnboardingView: View {
 
     // MARK: - Completion
 
+    private var tinyASRSignature: String { "\(tinyASRModel)|\(tinyASRParagraphs)" }
+
+    /// The selected engine is loaded; for TinyASR that also means the chosen language bundle and options are the loaded ones.
+    private var selectedEngineReady: Bool {
+        guard transcription.state == .ready && transcription.activeEngine == selectedEngine else { return false }
+        return selectedEngine != .tinyASR || loadedTinyASR == tinyASRSignature
+    }
+
     private var canComplete: Bool {
-        permissions.microphoneGranted && transcription.state == .ready && transcription.activeEngine == selectedEngine
+        permissions.microphoneGranted && selectedEngineReady
     }
 
     /// Nothing is downloaded or enabled just by selecting an engine; the user starts it with an explicit button.
@@ -648,7 +654,7 @@ struct OnboardingView: View {
         if selectedEngine == .fluidAudio {
             parakeetSetupControl
         } else {
-            let ready = transcription.state == .ready && transcription.activeEngine == selectedEngine
+            let ready = selectedEngineReady
             VStack(spacing: 8) {
                 switch transcription.state {
                 case .loading:
