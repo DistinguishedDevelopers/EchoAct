@@ -182,6 +182,9 @@ final class ParakeetPluginBridge: @unchecked Sendable {
     /// Optional: plugins built before cancellation was added do not export it.
     private let cancelFn: CancelFn?
 
+    /// Whether this plugin build can stop a running model download. Older plugins keep downloading when cancelled.
+    var supportsCancel: Bool { cancelFn != nil }
+
     /// Loads the library at `url`. The caller must have verified its integrity first.
     init(url: URL) throws {
         guard let handle = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else {
@@ -276,6 +279,9 @@ final class ParakeetPluginManager {
     }
 
     var isInstalled: Bool { status == .installed }
+
+    /// Whether the loaded plugin can abort its model download (see `ParakeetPluginBridge.supportsCancel`).
+    var canCancelModelDownload: Bool { bridge?.supportsCancel ?? false }
 
     /// Returns the loaded plugin, downloading and verifying it first if necessary. Concurrent callers share one install.
     func ensureLoaded() async throws -> ParakeetPluginBridge {
