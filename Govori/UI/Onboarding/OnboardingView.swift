@@ -323,7 +323,7 @@ struct OnboardingView: View {
                     Text("Try it out: click the microphone and say something.")
                         .foregroundStyle(.primary.opacity(0.6))
                 case .recording:
-                    AudioLevelView(levels: audio.audioLevelHistory, sensitivity: 10)
+                    AudioLevelView(levels: audio.audioLevelHistory, sensitivity: 10, fillWidth: true)
                 case .sending:
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
