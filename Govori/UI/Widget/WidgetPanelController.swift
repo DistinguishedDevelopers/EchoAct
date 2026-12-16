@@ -1,24 +1,39 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Mouse-tracking hosting view
+// MARK: - Panel
 
-private class TrackingHostingView<Content: View>: NSHostingView<Content> {
-    var onMouseEntered: (() -> Void)?
-    var onMouseExited: (() -> Void)?
+/// Panel that starts a window drag itself once the mouse moves a few points while pressed.
+/// `isMovableByWindowBackground` stopped working for this panel on recent macOS; clicks still reach the content.
+private final class DraggablePanel: NSPanel {
+    private var mouseDownLocation: NSPoint?
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        addTrackingArea(NSTrackingArea(
-            rect: .zero,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        ))
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            mouseDownLocation = event.locationInWindow
+        case .leftMouseDragged:
+            if let start = mouseDownLocation,
+               hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 4 {
+                mouseDownLocation = nil
+                performDrag(with: event)
+                return
+            }
+        case .leftMouseUp:
+            mouseDownLocation = nil
+        default:
+            break
+        }
+        super.sendEvent(event)
     }
+}
 
-    override func mouseEntered(with event: NSEvent) { onMouseEntered?() }
-    override func mouseExited(with event: NSEvent)  { onMouseExited?() }
+/// Hover tracking owner for the hosting view.
+private final class HoverTracker: NSObject {
+    var onEntered: (() -> Void)?
+    var onExited: (() -> Void)?
+    @objc func mouseEntered(with event: NSEvent) { onEntered?() }
+    @objc func mouseExited(with event: NSEvent) { onExited?() }
 }
 
 // MARK: - Controller
@@ -27,6 +42,7 @@ private class TrackingHostingView<Content: View>: NSHostingView<Content> {
 @Observable
 final class WidgetPanelController {
     private var panel: NSPanel?
+    private var hoverTracker: AnyObject?
     private weak var coordinator: AppCoordinator?
     var isExpanded = false {
         didSet { updatePanelSize() }
@@ -170,12 +186,9 @@ final class WidgetPanelController {
     func showPanel() {
         guard panel == nil, let coordinator else { return }
 
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 280, height: 100),
-            styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
+        let contentRect = NSRect(x: 0, y: 0, width: 280, height: 100)
+        let styleMask: NSWindow.StyleMask = [.nonactivatingPanel, .titled, .fullSizeContentView]
+        let panel = DraggablePanel(contentRect: contentRect, styleMask: styleMask, backing: .buffered, defer: false)
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.isMovableByWindowBackground = true
@@ -216,9 +229,17 @@ final class WidgetPanelController {
             }
         )
 
-        let hostingView = TrackingHostingView(rootView: view)
-        hostingView.onMouseEntered = { [weak self] in self?.mouseEnteredPanel() }
-        hostingView.onMouseExited  = { [weak self] in self?.mouseExitedPanel() }
+        let hostingView = NSHostingView(rootView: view)
+        let tracker = HoverTracker()
+        tracker.onEntered = { [weak self] in self?.mouseEnteredPanel() }
+        tracker.onExited = { [weak self] in self?.mouseExitedPanel() }
+        hostingView.addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: tracker,
+            userInfo: nil
+        ))
+        hoverTracker = tracker // the tracking area does not retain its owner
         panel.contentView = hostingView
 
         let screen = NSScreen.main?.visibleFrame ?? .zero

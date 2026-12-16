@@ -4,6 +4,12 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [1.1.1] - 2026-12-15
+
+### Fixed
+- The floating widget could not be dragged around the screen on recent macOS versions. The panel now starts the
+  window drag itself, so dragging works again (clicks on the widget are unaffected).
+
 ## [1.1.0] - 2026-12-15
 
 ### Added
