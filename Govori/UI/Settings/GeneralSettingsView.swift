@@ -16,6 +16,38 @@ struct GeneralSettingsView: View {
     @State private var downloadTargetLang: String = "en"
     @State private var downloadError: String?
 
+    private func iconField(_ title: String, text: Binding<String>, presets: [String]) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                TextField(title, text: text, prompt: Text("Default").foregroundStyle(.secondary))
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .frame(width: 140)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.primary.opacity(0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.2)))
+                    )
+                    .contentShape(Rectangle())
+                Menu {
+                    ForEach(presets, id: \.self) { preset in
+                        Button(preset) { text.wrappedValue = preset }
+                    }
+                    Divider()
+                    Button("More emoji…") { NSApp.orderFrontCharacterPalette(nil) }
+                    Button("Default") { text.wrappedValue = "" }
+                } label: {
+                    Image(systemName: "face.smiling")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+        }
+    }
+
     var body: some View {
         Form {
             Section("Startup") {
@@ -42,6 +74,15 @@ Section("History") {
 
             Section("Widget") {
                 Toggle("Show floating widget", isOn: $settings.widgetVisible)
+                iconField("Idle icon", text: $settings.widgetIdleIcon, presets: ["⚪️", "⚫️", "🔘", "🎙️", "💤", "👂"])
+                iconField("Recording icon", text: $settings.widgetRecordingIcon, presets: ["🔴", "🟢", "⏺️", "🎤", "🔊", "✨"])
+                Text("Click a field and type an emoji (Ctrl+Cmd+Space opens the emoji picker) or an SF Symbol name such as waveform. Leave empty for the default microphone.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Hide to screen edge when idle", isOn: $settings.widgetAutoHide)
+                Text("The widget slides to the nearest side of the screen, leaving a small tab. Move the mouse onto the tab to bring it back.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Picker("Auto-collapse after", selection: $settings.widgetCollapseDelay) {
                     Text("2 seconds").tag(2.0)
                     Text("3 seconds").tag(3.0)
