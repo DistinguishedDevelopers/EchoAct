@@ -88,7 +88,9 @@ final class TranscriptionService {
     private var assemblyAISpeechModel: String = "universal-3-pro"
     private var assemblyAILanguageDetection: Bool = true
 
-    func loadModels() async {
+    /// - Parameter fallbackToAppleSpeech: when Parakeet cannot be loaded, switch to Apple Speech (app startup). Onboarding
+    ///   passes `false` so the user sees the error and can retry. A cancelled load just goes back to idle.
+    func loadModels(fallbackToAppleSpeech: Bool = true) async {
         state = .loading
         print("Loading transcription models (Parakeet)...")
 
@@ -103,7 +105,16 @@ final class TranscriptionService {
             state = .ready
             print("Transcription system ready (engine: Parakeet)")
         } catch {
+            if Task.isCancelled || error is CancellationError {
+                print("Parakeet load cancelled")
+                state = .idle
+                return
+            }
             print("Parakeet failed to load: \(error.localizedDescription)")
+            guard fallbackToAppleSpeech else {
+                state = .error(error.localizedDescription)
+                return
+            }
             print("Falling back to Apple Speech...")
             await loadAppleSpeechFallback()
         }

@@ -13,7 +13,10 @@ struct OnboardingView: View {
     let onComplete: () -> Void
 
     @State private var step = 0
-    @State private var selectedEngine: TranscriptionEngine = .fluidAudio
+    @State private var selectedEngine: TranscriptionEngine = .appleSpeech
+    /// Engines that finished loading during this onboarding; selecting one again reactivates it without asking to download.
+    @State private var preparedEngines: Set<TranscriptionEngine> = []
+    @State private var loadTask: Task<Void, Never>?
     @AppStorage(TinyASRModel.userDefaultsKey) private var tinyASRModel: String = TinyASRModel.default.rawValue
     @AppStorage(TinyASRModel.languagesKey) private var tinyASRLanguages: String = ""
     @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
@@ -51,7 +54,7 @@ struct OnboardingView: View {
                 llmProviderStep.tag(2)
             }
             .tabViewStyle(.automatic)
-            .frame(height: 460)
+            .frame(height: 540)
 
             HStack {
                 if step > 0 {
@@ -69,7 +72,7 @@ struct OnboardingView: View {
             }
         }
         .padding(32)
-        .frame(width: 540, height: 680)
+        .frame(width: 540, height: 760)
         .sheet(isPresented: $showProviderSheet) {
             ProviderEditSheet(
                 provider: llmProvider ?? LLMProviderConfig(name: "", baseURL: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o")
@@ -110,15 +113,22 @@ struct OnboardingView: View {
         }
     }
 
+    /// Icon beside the title (rather than above it) to leave more vertical room for the page content.
+    private func stepHeader(icon: String, color: Color, title: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 30))
+                .foregroundStyle(color)
+            Text(title)
+                .font(.title2)
+        }
+    }
+
     // MARK: - Step 0: Permissions
 
     private var permissionsStep: some View {
         VStack(spacing: 16) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 60))
-                .foregroundStyle(.blue)
-            Text("Permissions")
-                .font(.title2)
+            stepHeader(icon: "lock.shield.fill", color: .blue, title: "Permissions")
             Text("EchoAct needs these permissions to work properly.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -189,11 +199,7 @@ struct OnboardingView: View {
     private var speechEngineStep: some View {
         ScrollView {
         VStack(spacing: 16) {
-            Image(systemName: "waveform.circle.fill")
-                .font(.system(size: 50))
-                .foregroundStyle(.blue)
-            Text("Speech Recognition")
-                .font(.title2)
+            stepHeader(icon: "waveform.circle.fill", color: .blue, title: "Speech Recognition")
             Text("Choose how EchoAct transcribes your voice.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -219,51 +225,15 @@ struct OnboardingView: View {
                 )
             }
 
-            if selectedEngine == .tinyASR {
-                tinyASRSetup
-            } else if selectedEngine == .fluidAudio {
-                ParakeetPluginStatusView(plugin: transcription.parakeetPlugin)
-                switch transcription.state {
-                case .loading:
-                    ProgressView("Loading model...")
-                case .ready where transcription.activeEngine == .fluidAudio:
-                    Label("Model ready", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                case .error(let msg):
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                    Button("Retry") {
-                        Task { await transcription.loadModels() }
-                    }
-                default:
-                    EmptyView()
-                }
-            } else {
-                switch transcription.state {
-                case .ready where transcription.activeEngine == .appleSpeech:
-                    Label("Ready", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                case .loading:
-                    ProgressView("Initializing...")
-                case .error(let msg):
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                default:
-                    EmptyView()
-                }
-            }
+            if selectedEngine == .tinyASR { tinyASRSetup }
+            engineSetupControl
 
-            if transcription.state == .ready {
+            if transcription.state == .ready && transcription.activeEngine == selectedEngine {
                 Divider()
                 engineTestSection
             }
         }
         .padding(.horizontal, 4)
-        }
-        .task(id: selectedEngine) {
-            await loadSelectedEngine()
         }
     }
 
@@ -271,6 +241,7 @@ struct OnboardingView: View {
     @ViewBuilder
     private var tinyASRSetup: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // The language bundle decides which model is downloaded, so it is chosen before the download button.
             Picker("Languages", selection: $tinyASRModel) {
                 ForEach(TinyASRModel.allCases) { model in
                     Text(model.displayName).tag(model.rawValue)
@@ -279,9 +250,7 @@ struct OnboardingView: View {
             .onChange(of: tinyASRModel) { _, _ in reloadTinyASR() }
 
             TextField("Restrict to", text: $tinyASRLanguages, prompt: Text("optional, e.g. en,ru"))
-            Text("Restricting avoids similar languages (Russian/Ukrainian) being mixed up. Leave empty to recognize all languages of the selection.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .help("Restricting avoids similar languages (Russian/Ukrainian) being mixed up. Leave empty to recognize all languages of the selection.")
 
             Toggle("Paragraph breaks in long dictations", isOn: $tinyASRParagraphs)
                 .onChange(of: tinyASRParagraphs) { _, _ in reloadTinyASR() }
@@ -289,26 +258,22 @@ struct OnboardingView: View {
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 8))
-
-        switch transcription.state {
-        case .loading:
-            ProgressView("Downloading and loading model (~35 MB, first time only)...")
-        case .ready where transcription.activeEngine == .tinyASR:
-            Label("Model ready", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        case .error(let msg):
-            Text(msg)
-                .font(.caption)
-                .foregroundStyle(.red)
-            Button("Retry") { reloadTinyASR() }
-        default:
-            EmptyView()
-        }
     }
 
     private func reloadTinyASR() {
-        guard selectedEngine == .tinyASR else { return }
+        guard selectedEngine == .tinyASR, transcription.activeEngine == .tinyASR else { return }
         Task { await transcription.loadTinyASR() }
+    }
+
+    private func startLoad() {
+        let engine = selectedEngine
+        loadTask = Task {
+            await loadSelectedEngine()
+            if transcription.state == .ready && transcription.activeEngine == engine {
+                preparedEngines.insert(engine)
+            }
+            loadTask = nil
+        }
     }
 
     private func loadSelectedEngine() async {
@@ -318,7 +283,7 @@ struct OnboardingView: View {
         }
         switch selectedEngine {
         case .fluidAudio:
-            await transcription.loadModels()
+            await transcription.loadModels(fallbackToAppleSpeech: false)
         case .appleSpeech:
             await transcription.loadAppleSpeech()
         case .tinyASR:
@@ -409,6 +374,8 @@ struct OnboardingView: View {
     private func engineOption(engine: TranscriptionEngine, title: String, subtitle: String, icon: String) -> some View {
         Button {
             selectedEngine = engine
+            // Already downloaded earlier in this onboarding: switch back to it right away (no download needed).
+            if preparedEngines.contains(engine) { startLoad() }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -436,17 +403,14 @@ struct OnboardingView: View {
             )
         }
         .buttonStyle(.plain)
+        .disabled(transcription.state == .loading)
     }
 
     // MARK: - Step 3: LLM Provider & Translation
 
     private var llmProviderStep: some View {
         VStack(spacing: 14) {
-            Image(systemName: "brain.head.profile.fill")
-                .font(.system(size: 50))
-                .foregroundStyle(.purple)
-            Text("Translation & Smart Processing")
-                .font(.title2)
+            stepHeader(icon: "brain.head.profile.fill", color: .purple, title: "Translation & Smart Processing")
 
             Text("An OpenAI-compatible LLM provider enables Smart Fix, custom actions, and LLM-powered translation.")
                 .multilineTextAlignment(.center)
@@ -667,7 +631,42 @@ struct OnboardingView: View {
     // MARK: - Completion
 
     private var canComplete: Bool {
-        permissions.microphoneGranted && transcription.state == .ready
+        permissions.microphoneGranted && transcription.state == .ready && transcription.activeEngine == selectedEngine
+    }
+
+    /// Nothing is downloaded or enabled just by selecting an engine; the user starts it with an explicit button.
+    @ViewBuilder
+    private var engineSetupControl: some View {
+        let ready = transcription.state == .ready && transcription.activeEngine == selectedEngine
+        VStack(spacing: 8) {
+            if selectedEngine == .fluidAudio { ParakeetPluginStatusView(plugin: transcription.parakeetPlugin) }
+            switch transcription.state {
+            case .loading:
+                ProgressView(selectedEngine == .appleSpeech ? "Initializing..." : "Downloading and loading the model...")
+                if selectedEngine == .fluidAudio {
+                    Button("Cancel download") { loadTask?.cancel() }
+                }
+            case .error(let msg):
+                Text(msg).font(.caption).foregroundStyle(.red)
+                Button("Retry") { startLoad() }
+            default:
+                if ready {
+                    Label(selectedEngine == .appleSpeech ? "Ready" : "Model ready", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Button(setupButtonTitle) { startLoad() }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+    }
+
+    private var setupButtonTitle: String {
+        switch selectedEngine {
+        case .fluidAudio: "Download Parakeet (~600 MB)"
+        case .tinyASR: "Download TinyASR model (~35 MB)"
+        case .appleSpeech, .apiProvider: "Enable Apple Speech"
+        }
     }
 
     private func completeOnboarding() {

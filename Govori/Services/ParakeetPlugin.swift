@@ -146,6 +146,7 @@ final class ParakeetPluginBridge: @unchecked Sendable {
     private typealias LoadFn = @convention(c) (Callback, UnsafeMutableRawPointer?) -> Void
     private typealias TranscribeFn = @convention(c) (UnsafePointer<Float>?, Int64, Callback, UnsafeMutableRawPointer?) -> Void
     private typealias UnloadFn = @convention(c) () -> Void
+    private typealias CancelFn = @convention(c) () -> Void
 
     /// Carries the continuation through the C callback's `void *` context.
     private final class Box {
@@ -167,6 +168,8 @@ final class ParakeetPluginBridge: @unchecked Sendable {
     private let loadFn: LoadFn
     private let transcribeFn: TranscribeFn
     private let unloadFn: UnloadFn
+    /// Optional: plugins built before cancellation was added do not export it.
+    private let cancelFn: CancelFn?
 
     /// Loads the library at `url`. The caller must have verified its integrity first.
     init(url: URL) throws {
@@ -185,11 +188,17 @@ final class ParakeetPluginBridge: @unchecked Sendable {
         loadFn = try symbol("echoact_parakeet_load", as: LoadFn.self)
         transcribeFn = try symbol("echoact_parakeet_transcribe", as: TranscribeFn.self)
         unloadFn = try symbol("echoact_parakeet_unload", as: UnloadFn.self)
+        cancelFn = dlsym(handle, "echoact_parakeet_cancel").map { unsafeBitCast($0, to: CancelFn.self) }
     }
 
     /// Downloads (first time) and loads the Parakeet models inside the plugin.
     func loadModels() async throws {
-        _ = try await call { [loadFn] context in loadFn(Self.callback, context) }
+        // Cancelling the calling task stops the plugin's model download; the plugin then reports a failure.
+        try await withTaskCancellationHandler {
+            _ = try await call { [loadFn] context in loadFn(Self.callback, context) }
+        } onCancel: { [cancelFn] in
+            cancelFn?()
+        }
     }
 
     /// Transcribes 16 kHz mono samples.
@@ -246,10 +255,17 @@ final class ParakeetPluginManager {
         installTask = task
         defer { installTask = nil }
         do {
-            let loaded = try await task.value
+            // The install runs in its own task, so cancellation has to be forwarded to it.
+            let loaded = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
             bridge = loaded
             return loaded
         } catch {
+            if Task.isCancelled || error is CancellationError {
+                // Cancelled by the user: not an error. Remove a half-finished download state.
+                status = FileManager.default.fileExists(atPath: ParakeetPluginLocation.installedURL(version: appVersion).path)
+                    ? .installed : .notInstalled
+                throw CancellationError()
+            }
             status = .failed(error.localizedDescription)
             throw error
         }

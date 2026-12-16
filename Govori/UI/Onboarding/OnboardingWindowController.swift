@@ -32,8 +32,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         self.window = window
 
         NSApp.setActivationPolicy(.regular)
+        // Launched from Finder/another app, plain activation can leave the window behind it.
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        NSRunningApplication.current.activate()
+        window.orderFrontRegardless()
     }
 
     nonisolated func windowWillClose(_ notification: Notification) {
