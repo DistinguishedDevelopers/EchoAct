@@ -33,13 +33,24 @@ private struct Reply: @unchecked Sendable {
 
 private actor ParakeetEngine {
     private var manager: AsrManager?
+    private var loadTask: Task<AsrManager, Error>?
 
     func load() async throws {
         if manager != nil { return }
-        let models = try await AsrModels.downloadAndLoad(version: .v3)
-        let manager = AsrManager(config: .default)
-        try await manager.initialize(models: models)
-        self.manager = manager
+        // The (possibly long) model download runs as its own task so `cancelLoad()` can stop it.
+        let task = Task {
+            let models = try await AsrModels.downloadAndLoad(version: .v3)
+            let manager = AsrManager(config: .default)
+            try await manager.initialize(models: models)
+            return manager
+        }
+        loadTask = task
+        defer { loadTask = nil }
+        manager = try await task.value
+    }
+
+    func cancelLoad() {
+        loadTask?.cancel()
     }
 
     func transcribe(_ samples: [Float]) async throws -> String {
@@ -105,6 +116,12 @@ public func echoactParakeetTranscribe(
             reply.fail(error)
         }
     }
+}
+
+/// Cancels a running `echoact_parakeet_load` (its callback then reports a failure). Optional for hosts to call.
+@_cdecl("echoact_parakeet_cancel")
+public func echoactParakeetCancel() {
+    Task { await engine.cancelLoad() }
 }
 
 /// Releases the loaded models.

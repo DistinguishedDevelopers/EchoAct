@@ -43,8 +43,9 @@ final class PermissionService {
     func promptAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
-        // The system prompt is not shown when a stale entry exists or after it was dismissed once; in that case
-        // nothing visible happens, so also open the Accessibility pane where the user can enable EchoAct.
+        // A sandboxed app never gets the system prompt (and is not added to the list), so nothing visible happens.
+        // Open the Accessibility pane directly in that case. Unsandboxed builds get the prompt with its own button.
+        guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil else { return }
         Task {
             try? await Task.sleep(for: .seconds(1))
             checkAccessibility()
