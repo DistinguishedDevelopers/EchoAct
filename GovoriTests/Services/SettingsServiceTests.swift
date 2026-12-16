@@ -14,7 +14,8 @@ struct SettingsServiceTests {
         let service = SettingsService(configURL: configURL)
         #expect(service.hotkeyBindings.count >= 3)
         #expect(service.providers.isEmpty)
-        #expect(service.customActions.isEmpty)
+        // A fresh config is seeded with the two built-in actions.
+        #expect(service.customActions.map(\.name) == ["Translate (LLM)", "Smart Fix"])
     }
 
     @Test("Saves and loads config round-trip")
