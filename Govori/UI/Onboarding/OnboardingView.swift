@@ -24,6 +24,10 @@ struct OnboardingView: View {
     @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
     @State private var wantsLLM = false
     @State private var useAppleTranslate = true
+    /// Which translation option's settings are shown below the cards (independent of the enable checkboxes).
+    @State private var shownTranslationOption: TranslationOption = .apple
+
+    private enum TranslationOption { case apple, llm }
     @State private var showProviderSheet = false
     @State private var llmProvider: LLMProviderConfig?
     @State private var permissionCheckTimer: Timer?
@@ -88,6 +92,7 @@ struct OnboardingView: View {
                 provider: llmProvider ?? LLMProviderConfig(name: "", baseURL: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o")
             ) { saved in
                 llmProvider = saved
+                wantsLLM = true // configuring a provider means the user wants to use it
                 showProviderSheet = false
             }
         }
@@ -392,6 +397,44 @@ struct OnboardingView: View {
         }
     }
 
+    /// A card with an enable checkbox. Clicking the card (not the checkbox) only shows its settings.
+    private func toggleCard(title: String, subtitle: String, icon: String, isShown: Bool, isReady: Bool,
+                            isEnabled: Binding<Bool>, showSettings: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Button(action: showSettings) {
+                HStack(spacing: 12) {
+                    Image(systemName: icon)
+                        .font(.title2)
+                        .frame(width: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.headline)
+                        Text(subtitle)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Toggle("Enable \(title)", isOn: isEnabled)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+        }
+        .padding(10)
+        .background(isShown ? Color.accentColor.opacity(0.1) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(
+                    isReady ? Color.green : (isShown ? Color.accentColor : Color.secondary.opacity(0.3)),
+                    lineWidth: isReady ? 2 : 1
+                )
+        )
+    }
+
     /// A selectable card shared by the speech and translation pages: blue when selected, green outline when set up.
     private func optionCard(title: String, subtitle: String, icon: String, isSelected: Bool, isReady: Bool,
                             action: @escaping () -> Void) -> some View {
@@ -444,31 +487,33 @@ struct OnboardingView: View {
         VStack(spacing: 14) {
             stepHeader(icon: "brain.head.profile.fill", color: .purple, title: "Translation & Smart Processing")
 
-            Text("Choose what you want to set up now. You can pick both and change this later in Settings.")
+            Text("Tick what you want to use and click a card to see its settings. You can change this later in Settings.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .font(.callout)
 
             VStack(spacing: 10) {
-                optionCard(
+                toggleCard(
                     title: "Apple Translate",
                     subtitle: "Built-in on-device translation, no API needed.",
                     icon: "globe",
-                    isSelected: useAppleTranslate,
-                    isReady: useAppleTranslate && langPairStatus == .installed
-                ) { useAppleTranslate.toggle() }
+                    isShown: shownTranslationOption == .apple,
+                    isReady: useAppleTranslate && langPairStatus == .installed,
+                    isEnabled: $useAppleTranslate
+                ) { shownTranslationOption = .apple }
 
-                optionCard(
+                toggleCard(
                     title: "LLM Translation & Smart Processing",
                     subtitle: "An OpenAI-compatible provider enables Smart Fix, custom actions and LLM-powered translation.",
                     icon: "brain.head.profile",
-                    isSelected: wantsLLM,
-                    isReady: wantsLLM && llmProvider != nil
-                ) { wantsLLM.toggle() }
+                    isShown: shownTranslationOption == .llm,
+                    isReady: wantsLLM && llmProvider != nil,
+                    isEnabled: $wantsLLM
+                ) { shownTranslationOption = .llm }
             }
 
-            // Settings of the selected options appear below the cards, like on the speech recognition page.
-            if useAppleTranslate {
+            // Clicking a card shows its settings below, like on the speech recognition page; the checkbox enables it.
+            if shownTranslationOption == .apple {
                 VStack(spacing: 6) {
                     HStack(spacing: 12) {
                         Picker("From", selection: $settings.translationSourceLanguage) {
@@ -490,7 +535,7 @@ struct OnboardingView: View {
                 }
             }
 
-            if wantsLLM {
+            if shownTranslationOption == .llm {
                 if let provider = llmProvider {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
