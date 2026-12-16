@@ -25,6 +25,7 @@ final class HistoryWindowController {
         let view = HistoryView(
             history: coordinator.history,
             textInsertion: coordinator.textInsertion,
+            settings: coordinator.settings,
             accessibilityGranted: coordinator.permissions.accessibilityGranted
         )
         
