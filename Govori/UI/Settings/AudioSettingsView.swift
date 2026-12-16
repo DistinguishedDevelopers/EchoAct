@@ -8,6 +8,7 @@ struct AudioSettingsView: View {
     @Bindable var settings: SettingsService
     @AppStorage(TinyASRModel.userDefaultsKey) private var tinyASRModel: String = TinyASRModel.default.rawValue
     @AppStorage(TinyASRModel.languagesKey) private var tinyASRLanguages: String = ""
+    @AppStorage(TranscriptionService.liveTextKey) private var liveText: Bool = true
     @AppStorage(TinyASRModel.paragraphsKey) private var tinyASRParagraphs: Bool = true
     @State private var showModelBrowser = false
     @State private var testState: TestState = .idle
@@ -106,7 +107,14 @@ struct AudioSettingsView: View {
                         .onChange(of: tinyASRParagraphs) { _, _ in
                             NotificationCenter.default.post(name: NSNotification.Name("TranscriptionEngineChanged"), object: nil)
                         }
-                    Text("Text appears live while you speak. The model (~35 MB) is downloaded on first use. Restricting languages avoids similar ones (Russian/Ukrainian) being mixed up.")
+                    Text("The model (~35 MB) is downloaded on first use. Restricting languages avoids similar ones (Russian/Ukrainian) being mixed up.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if settings.transcriptionEngine != .apiProvider {
+                    Toggle("Show live text while speaking", isOn: $liveText)
+                    Text("Shows your words in the widget as you speak. Turn off to see only the final text after you stop; TinyASR then transcribes the whole recording at once.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

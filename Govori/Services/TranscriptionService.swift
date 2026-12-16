@@ -707,7 +707,13 @@ final class TranscriptionService {
     var supportsLivePreview: Bool { activeEngine == .appleSpeech || activeEngine == .fluidAudio }
 
     /// True when the widget can show text while the user speaks.
-    var showsLiveText: Bool { supportsStreaming || supportsLivePreview }
+    var showsLiveText: Bool { Self.liveTextEnabled && (supportsStreaming || supportsLivePreview) }
+
+    /// User setting: show text while speaking. Off means the final text appears only when recording stops.
+    static let liveTextKey = "liveTranscription"
+    static var liveTextEnabled: Bool {
+        UserDefaults.standard.object(forKey: liveTextKey) as? Bool ?? true
+    }
 
     /// Starts a live recognition session. Call before audio capture starts; then pass every captured
     /// buffer to `feedStreaming(_:)` and call `transcribe(buffers:)` as usual when recording ends.
