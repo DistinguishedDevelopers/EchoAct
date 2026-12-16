@@ -29,8 +29,9 @@ EchoAct is a native macOS menu bar app that transcribes your voice directly on y
 - **Custom actions** — define your own LLM prompts to fix grammar, translate, summarize, or anything else
 - **On-device Apple Translation** — translate dictated text without an internet connection (requires macOS 26+)
 - **LLM providers** — connect OpenAI, Ollama, or any OpenAI-compatible API
-- **Floating widget** — always-on-top status panel with live audio levels
+- **Floating widget** — always-on-top status panel with live audio levels; hides to the screen edge when idle and slides back when you start dictating, with your own idle/recording icons (any emoji or SF Symbol)
 - **Quick action panel** — apply actions to selected text on the fly
+- **Clipboard-friendly pasting** — optionally restores whatever you had copied after EchoAct pastes your text
 - **Transcription history** — searchable log of everything you've dictated, with export
 
 ## Default Hotkeys
