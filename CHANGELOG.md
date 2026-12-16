@@ -4,6 +4,21 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [Unreleased]
+
+### Added
+- **Restore my clipboard after pasting** — new option in Settings → General (off by default). After EchoAct pastes
+  dictated text, your previous clipboard (text, images, files, rich text) is put back, unless you copied something new
+  in the meantime. Applies to dictation, the widget's and History's re-insert.
+
+### Fixed
+- Custom LLM provider configuration is now actually used when processing actions (previously the provider was always
+  rebuilt from settings).
+
+### Internal
+- Prompt placeholder substitution lives in one place (`PromptRenderer`).
+- The unit test target compiles and passes again (33 tests).
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
