@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "ParakeetPlugin", type: .dynamic, targets: ["ParakeetPlugin"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.13.4"),
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.13.4"),
     ],
     targets: [
         .target(
