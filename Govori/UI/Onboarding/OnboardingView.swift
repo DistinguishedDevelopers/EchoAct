@@ -676,7 +676,10 @@ struct OnboardingView: View {
             case .preparing:
                 ParakeetPluginStatusView(plugin: transcription.parakeetPlugin)
                 ProgressView("Downloading Parakeet (add-on, then ~600 MB of models)...")
-                Button("Cancel download") { transcription.cancelParakeetPreparation() }
+                // Plugins without cancel support would keep downloading in the background, so only offer it when it works.
+                if transcription.parakeetPlugin.status != .installed || transcription.parakeetPlugin.canCancelModelDownload {
+                    Button("Cancel download") { transcription.cancelParakeetPreparation() }
+                }
             case .failed(let msg):
                 Text(msg).font(.caption).foregroundStyle(.red)
                 Button("Retry") { transcription.prepareParakeet() }
