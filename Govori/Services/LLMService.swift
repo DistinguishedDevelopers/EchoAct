@@ -28,7 +28,10 @@ final class LLMService {
             return text
         }
 
-        let resolvedProvider = OpenAICompatibleProvider(config: providerConfig)
+        // Use the provider configured through `configureProvider`/`setProvider` for the default provider.
+        // An action with its own provider override always resolves that provider from settings.
+        let resolvedProvider: any LLMProvider = (action.providerOverride == nil ? provider : nil)
+            ?? OpenAICompatibleProvider(config: providerConfig)
         print("🔌 Using provider: \(providerConfig.name)")
 
         let clipboard = action.usesClipboard
