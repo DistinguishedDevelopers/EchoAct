@@ -1,7 +1,6 @@
 import Foundation
 import AVFoundation
 import NaturalLanguage
-import FluidAudio
 import TinyASR
 
 enum TranscriptionEngine: String, Codable, Sendable, CaseIterable {
@@ -15,6 +14,20 @@ enum TranscriptionAPIFormat: String, Codable, Sendable, CaseIterable {
     case whisper = "Whisper"
     case chatCompletions = "Chat Completions"
     case assemblyAI = "AssemblyAI"
+}
+
+enum TranscriptionError: Error, LocalizedError {
+    case modelNotLoaded
+    case recordingEmpty
+    case apiFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .modelNotLoaded: "Speech recognition model is not loaded yet."
+        case .recordingEmpty: "No audio was recorded."
+        case .apiFailed(let msg): "API transcription failed: \(msg)"
+        }
+    }
 }
 
 enum TranscriptionEvent: Sendable {
@@ -57,7 +70,9 @@ final class TranscriptionService {
         eventContinuation = continuation
     }
 
-    private let fluidAudioActor = TranscriptionActor()
+    /// Parakeet lives in a downloadable plugin (see `ParakeetPlugin.swift`), so the app binary does not contain it.
+    let parakeetPlugin = ParakeetPluginManager()
+    private var parakeetBridge: ParakeetPluginBridge?
     private let appleSpeechActor = AppleSpeechActor()
     private let tinyASRActor = TinyASREngine(
         modelsDirectory: Constants.modelsDirectory.appendingPathComponent("tinyasr", isDirectory: true)
@@ -75,17 +90,20 @@ final class TranscriptionService {
 
     func loadModels() async {
         state = .loading
-        print("Loading transcription models (FluidAudio)...")
+        print("Loading transcription models (Parakeet)...")
 
         do {
-            try await fluidAudioActor.loadModels(modelDir: Constants.modelsDirectory)
-            print("FluidAudio models loaded successfully")
+            // Downloads the plugin first if this is the first time Parakeet is used.
+            let bridge = try await parakeetPlugin.ensureLoaded()
+            try await bridge.loadModels()
+            parakeetBridge = bridge
+            print("Parakeet models loaded successfully")
 
             activeEngine = .fluidAudio
             state = .ready
-            print("Transcription system ready (engine: FluidAudio)")
+            print("Transcription system ready (engine: Parakeet)")
         } catch {
-            print("FluidAudio failed to load: \(error.localizedDescription)")
+            print("Parakeet failed to load: \(error.localizedDescription)")
             print("Falling back to Apple Speech...")
             await loadAppleSpeechFallback()
         }
@@ -132,7 +150,7 @@ final class TranscriptionService {
             print("Transcription system ready (engine: Apple Speech)")
         } else {
             activeEngine = nil
-            state = .error("No transcription engine available. FluidAudio models failed to load and Apple Speech is unavailable.")
+            state = .error("No transcription engine available. Parakeet failed to load and Apple Speech is unavailable.")
         }
     }
 
@@ -178,14 +196,13 @@ final class TranscriptionService {
             let text: String
             switch activeEngine {
             case .fluidAudio:
-                let converter = AudioConverter()
-                let samples = try converter.resampleAudioFile(url)
-                text = try await fluidAudioActor.transcribe(samples: samples)
+                let samples = try AudioResampling.samples(fromFile: url)
+                guard let parakeetBridge else { throw TranscriptionError.modelNotLoaded }
+                text = try await parakeetBridge.transcribe(samples: samples)
             case .appleSpeech:
                 text = try await appleSpeechActor.transcribeFile(url: url)
             case .tinyASR:
-                let converter = AudioConverter()
-                let samples = try converter.resampleAudioFile(url)
+                let samples = try AudioResampling.samples(fromFile: url)
                 text = try await tinyASRActor.transcribe(samples: samples, languages: TinyASRModel.languages)
             case .apiProvider:
                 let audioData = try Data(contentsOf: url)
@@ -605,7 +622,8 @@ final class TranscriptionService {
             throw TranscriptionError.recordingEmpty
         }
 
-        return try await fluidAudioActor.transcribe(samples: samples)
+        guard let parakeetBridge else { throw TranscriptionError.modelNotLoaded }
+        return try await parakeetBridge.transcribe(samples: samples)
     }
 
     private func transcribeWithTinyASR(buffers: [AVAudioPCMBuffer]) async throws -> String {
@@ -725,9 +743,7 @@ final class TranscriptionService {
         }
 
         do {
-            let converter = AudioConverter()
-            let resampled = try converter.resample(allSamples, from: sourceSampleRate)
-            return resampled
+            return try AudioResampling.resample(allSamples, from: sourceSampleRate)
         } catch {
             print("Resampling failed: \(error.localizedDescription), falling back to raw samples")
             return allSamples

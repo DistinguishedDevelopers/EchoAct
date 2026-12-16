@@ -24,7 +24,7 @@ EchoAct is a native macOS menu bar app that transcribes your voice directly on y
 ## Features
 
 - **Push-to-talk & toggle** — start dictating with a hotkey, stop when you're done
-- **Multiple speech engines** — Parakeet TDT v3 via [FluidAudio](https://github.com/FluidInference/FluidAudio) (Neural Engine), Apple Speech (built-in), TinyASR (tiny, 75 languages, live streaming), or a remote API
+- **Multiple speech engines** — Parakeet TDT v3 via [FluidAudio](https://github.com/FluidInference/FluidAudio) (Neural Engine, downloaded on demand as a small add-on), Apple Speech (built-in), TinyASR (tiny, 75 languages, live streaming), or a remote API
 - **Live transcription** — with TinyASR the widget shows your words as you speak, with automatic paragraph breaks
 - **Custom actions** — define your own LLM prompts to fix grammar, translate, summarize, or anything else
 - **On-device Apple Translation** — translate dictated text without an internet connection (requires macOS 26+)

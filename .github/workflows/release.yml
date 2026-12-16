@@ -22,6 +22,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "DMG_NAME=EchoAct-$VERSION-macOS-universal.dmg" >> "$GITHUB_ENV"
+          echo "PLUGIN_NAME=EchoAct-Parakeet-$VERSION-macOS-universal.dylib" >> "$GITHUB_ENV"
 
       - name: Import Developer ID certificate
         uses: Apple-Actions/import-codesign-certs@v3
@@ -68,6 +69,23 @@ jobs:
       - name: Staple notarization
         run: xcrun stapler staple "build/$DMG_NAME"
 
+      - name: Build, sign and notarize Parakeet plugin
+        run: |
+          # The plugin (FluidAudio) is downloaded by the app on demand, so it ships as a separate asset.
+          # It must be Developer ID signed + notarized or macOS refuses to load it in the sandboxed app.
+          (cd Plugins/ParakeetPlugin && swift build -c release --arch arm64 --arch x86_64)
+          BIN=$(cd Plugins/ParakeetPlugin && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
+          cp "$BIN/libParakeetPlugin.dylib" "build/$PLUGIN_NAME"
+          strip -x "build/$PLUGIN_NAME"
+          codesign --force --options runtime --timestamp -s "Developer ID Application" "build/$PLUGIN_NAME"
+          (cd build && zip -q plugin.zip "$PLUGIN_NAME")
+          xcrun notarytool submit build/plugin.zip \
+            --apple-id "${{ secrets.APPLE_ID }}" \
+            --password "${{ secrets.APPLE_APP_PASSWORD }}" \
+            --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+            --wait
+          (cd build && shasum -a 256 "$PLUGIN_NAME" > "$PLUGIN_NAME.sha256")
+
       - name: Prepare release notes
         run: |
           NOTES=build/release-notes.md
@@ -96,5 +114,8 @@ jobs:
           name: ${{ github.ref_name }}
           draft: false
           prerelease: false
-          files: build/${{ env.DMG_NAME }}
+          files: |
+            build/${{ env.DMG_NAME }}
+            build/${{ env.PLUGIN_NAME }}
+            build/${{ env.PLUGIN_NAME }}.sha256
           body_path: build/release-notes.md

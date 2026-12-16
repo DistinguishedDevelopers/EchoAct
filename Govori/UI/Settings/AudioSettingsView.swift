@@ -82,6 +82,13 @@ struct AudioSettingsView: View {
                     NotificationCenter.default.post(name: NSNotification.Name("TranscriptionEngineChanged"), object: nil)
                 }
 
+                if settings.transcriptionEngine == .fluidAudio {
+                    ParakeetPluginStatusView(plugin: transcription.parakeetPlugin)
+                    Text("Parakeet is not built into EchoAct. A small add-on (~6 MB) is downloaded the first time you use it, followed by the speech models (~600 MB).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 if settings.transcriptionEngine == .tinyASR {
                     Picker("TinyASR languages", selection: $tinyASRModel) {
                         ForEach(TinyASRModel.allCases) { model in
@@ -476,6 +483,34 @@ struct AudioSettingsView: View {
             testState = .success(result)
         } catch {
             testState = .failure(error.localizedDescription)
+        }
+    }
+}
+
+
+/// Shows the progress or failure of downloading the Parakeet plugin (nothing when it is installed or untouched).
+struct ParakeetPluginStatusView: View {
+    let plugin: ParakeetPluginManager
+
+    var body: some View {
+        switch plugin.status {
+        case .downloading(let fraction):
+            VStack(alignment: .leading, spacing: 4) {
+                if let fraction {
+                    ProgressView(value: fraction)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+                Text("Downloading the Parakeet add-on…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.red)
+        case .installed, .notInstalled:
+            EmptyView()
         }
     }
 }
