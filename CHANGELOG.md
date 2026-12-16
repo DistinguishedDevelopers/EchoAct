@@ -4,6 +4,15 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [1.2.0] - 2026-12-15
+
+### Added
+- **Hide to screen edge** — when idle, the floating widget slides to the nearest side of the screen and leaves a small
+  tab with just the status icon. Move the mouse onto the tab and it slides back out; it also comes out by itself when
+  you start dictating or text arrives. Can be turned off in Settings → General → Widget.
+- **Custom widget icons** — choose your own idle and recording icons (any emoji or an SF Symbol name), with a few
+  presets. Leave empty for the default microphone.
+
 ## [1.1.1] - 2026-12-15
 
 ### Fixed
