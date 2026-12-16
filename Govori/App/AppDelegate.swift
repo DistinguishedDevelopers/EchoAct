@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: AppCoordinator?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        PluginSpike.runIfRequested() // SPIKE (temporary)
         setupMainMenu()
         coordinator = AppCoordinator()
         coordinator?.start()

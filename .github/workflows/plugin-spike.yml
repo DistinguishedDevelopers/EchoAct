@@ -1,0 +1,53 @@
+name: Plugin spike
+
+# SPIKE (temporary): builds the Parakeet plugin dylib, signs it with Developer ID and notarizes it,
+# so we can verify that the sandboxed app can load it after downloading it.
+on:
+  push:
+    branches: [spike/parakeet-plugin]
+    paths:
+      - 'Plugins/**'
+      - '.github/workflows/plugin-spike.yml'
+
+jobs:
+  plugin:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Import Developer ID certificate
+        uses: Apple-Actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.DEVELOPER_ID_P12 }}
+          p12-password: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+
+      - name: Build universal dylib
+        working-directory: Plugins/ParakeetPlugin
+        run: swift build -c release --arch arm64 --arch x86_64
+
+      - name: Strip and sign
+        run: |
+          mkdir -p out
+          cp Plugins/ParakeetPlugin/.build/out/Products/Release/libParakeetPlugin.dylib out/libParakeetPlugin.dylib
+          strip -x out/libParakeetPlugin.dylib
+          codesign --force --options runtime --timestamp -s "Developer ID Application" out/libParakeetPlugin.dylib
+          codesign -dvv out/libParakeetPlugin.dylib
+          lipo -archs out/libParakeetPlugin.dylib
+          ls -l out
+
+      - name: Notarize
+        run: |
+          cd out
+          zip -q ../plugin-notarize.zip libParakeetPlugin.dylib
+          xcrun notarytool submit ../plugin-notarize.zip \
+            --apple-id "${{ secrets.APPLE_ID }}" \
+            --password "${{ secrets.APPLE_APP_PASSWORD }}" \
+            --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+            --wait
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: parakeet-plugin
+          path: out/libParakeetPlugin.dylib

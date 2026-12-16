@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9C5A11E02FB7A00100AAB002 /* PluginSpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5A11E02FB7A00100AAB001 /* PluginSpike.swift */; };
 		8D9657FB2FA47FBF00648F4A /* PromptRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9657FA2FA47FBF00648F4A /* PromptRendererTests.swift */; };
 		0481193A8128B574BE6EA739 /* CustomActionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F0B5E8C497DB6EC2926C76 /* CustomActionsView.swift */; };
 		13959430211C526E6078CC69 /* AudioCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD25B93CC71813A541BB732 /* AudioCaptureService.swift */; };
@@ -79,6 +80,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9C5A11E02FB7A00100AAB001 /* PluginSpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSpike.swift; sourceTree = "<group>"; };
 		8D9657FA2FA47FBF00648F4A /* PromptRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptRendererTests.swift; sourceTree = "<group>"; };
 		00AB630FE130132245F22C00 /* HistoryServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryServiceTests.swift; sourceTree = "<group>"; };
 		09F88034BD209DA3F568C03E /* CustomAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomAction.swift; sourceTree = "<group>"; };
@@ -226,6 +228,7 @@
 				3B2BF51FFE388ACAA045F782 /* SettingsService.swift */,
 				9DBDFAC042A71F98BDB546A7 /* TextInsertionService.swift */,
 				70B545301940C7F731D7E4AD /* TranscriptionActor.swift */,
+				9C5A11E02FB7A00100AAB001 /* PluginSpike.swift */,
 				DF3E80AB4360573C8C3D06F6 /* TranscriptionService.swift */,
 				8D5722B82F6B136E00757DC6 /* AppleSpeechActor.swift */,
 				8D5722BA2F6B137000757DC6 /* AppleTranslationService.swift */,
@@ -499,6 +502,7 @@
 				1D712845296D88305FEE3F17 /* SettingsWindowController.swift in Sources */,
 				F66CE23BA20F1E0A9D73ACA8 /* TextInsertionService.swift in Sources */,
 				97256AB2D73099B9C4119A9A /* TranscriptionActor.swift in Sources */,
+				9C5A11E02FB7A00100AAB002 /* PluginSpike.swift in Sources */,
 				88BC1559ACB68F9D526B12CB /* TranscriptionEntry.swift in Sources */,
 				9FA05EB6F4761B8AF0CD442E /* TranscriptionService.swift in Sources */,
 				D8F7ED07D5B891219B5FC68F /* WidgetPanelController.swift in Sources */,
