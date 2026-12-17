@@ -105,7 +105,7 @@ struct WidgetView: View {
             }
 
             if case .recording = state {
-                AudioLevelView(levels: audioLevelHistory, sensitivity: micSensitivity)
+                AudioLevelView(levels: audioLevelHistory, sensitivity: micSensitivity, fillWidth: true)
 
                 if let livePartialText, !livePartialText.isEmpty {
                     // Show the newest words; the beginning scrolls out as the dictation grows.
