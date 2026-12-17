@@ -13,7 +13,9 @@ struct OnboardingView: View {
     let onComplete: () -> Void
 
     @State private var step = 0
-    private let lastStep = 3
+    private let stepTitles = ["Overview", "Permissions", "Speech Recognition", "Translation", "Hotkeys", "Quick Actions"]
+    private var lastStep: Int { stepTitles.count - 1 }
+    @State private var quickTestText = "Hola, ¿cómo estás? Hoy vamos a probar las acciones rápidas de EchoAct."
     @State private var hotkeyTestText = ""
     @State private var selectedEngine: TranscriptionEngine = .appleSpeech
     /// Engines that finished loading during this onboarding; selecting one again reactivates it without asking to download.
@@ -57,11 +59,15 @@ struct OnboardingView: View {
             Text("Welcome to EchoAct")
                 .font(.largeTitle.bold())
 
+            progressIndicator
+
             TabView(selection: $step) {
-                permissionsStep.tag(0)
-                speechEngineStep.tag(1)
-                llmProviderStep.tag(2)
-                hotkeysStep.tag(3)
+                overviewStep.tag(0)
+                permissionsStep.tag(1)
+                speechEngineStep.tag(2)
+                llmProviderStep.tag(3)
+                hotkeysStep.tag(4)
+                quickActionsStep.tag(5)
             }
             .tabViewStyle(.automatic)
             .frame(height: 540)
@@ -100,7 +106,7 @@ struct OnboardingView: View {
             if new == .ready && selectedEngine == .fluidAudio { startLoad() }
         }
         .padding(32)
-        .frame(width: 540, height: 760)
+        .frame(width: 540, height: 810)
         .sheet(isPresented: $showProviderSheet) {
             ProviderEditSheet(
                 provider: llmProvider ?? LLMProviderConfig(name: "", baseURL: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o")
@@ -143,6 +149,65 @@ struct OnboardingView: View {
     }
 
     /// Icon beside the title (rather than above it) to leave more vertical room for the page content.
+    /// Shows where the user is in the flow; the dots also jump to a step.
+    private var progressIndicator: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach(stepTitles.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(index == step ? Color.accentColor : (index < step ? Color.accentColor.opacity(0.45) : Color.secondary.opacity(0.25)))
+                        .frame(width: index == step ? 28 : 16, height: 6)
+                        .onTapGesture { step = index }
+                }
+            }
+            Text("Step \(step + 1) of \(stepTitles.count) · \(stepTitles[step])")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .animation(.easeOut(duration: 0.15), value: step)
+    }
+
+    // MARK: - Step 0: Overview
+
+    private var overviewStep: some View {
+        VStack(spacing: 18) {
+            stepHeader(icon: "sparkles", color: .accentColor, title: "What EchoAct does")
+            Text("EchoAct lives in your menu bar and works in every app. Setup takes a minute.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .font(.callout)
+
+            VStack(alignment: .leading, spacing: 14) {
+                overviewRow("mic.fill", .red, "Dictate anywhere", "Hold a hotkey, speak, and the text is typed where your cursor is.")
+                overviewRow("globe", .blue, "Translate", "Speak in one language and get text in another, on-device with Apple Translate or with your own LLM.")
+                overviewRow("bolt.fill", .orange, "Quick actions", "Choose what happens to your words or to copied text: insert, translate, fix or your own prompts.")
+                overviewRow("menubar.rectangle", .purple, "Settings and history", "Click the EchoAct icon in the menu bar for Settings, History and recent dictations.")
+            }
+            .padding(.horizontal, 8)
+
+            Text("Next: permissions, speech engine, translation, hotkeys and quick actions.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func overviewRow(_ icon: String, _ color: Color, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 20))
+                .foregroundStyle(color)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(.semibold)
+                Text(text)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private func stepHeader(icon: String, color: Color, title: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
@@ -736,10 +801,14 @@ struct OnboardingView: View {
         settings.hotkeyBindings["dictation"] ?? EchoActConfig.defaultHotkeys["dictation"]!
     }
 
-    private func updateDictationHotkey(_ change: (inout EchoActConfig.HotkeyBindingConfig) -> Void) {
-        var config = dictationHotkey
+    private func hotkeyConfig(_ mode: String) -> EchoActConfig.HotkeyBindingConfig {
+        settings.hotkeyBindings[mode] ?? EchoActConfig.defaultHotkeys[mode]!
+    }
+
+    private func updateHotkey(_ mode: String, _ change: (inout EchoActConfig.HotkeyBindingConfig) -> Void) {
+        var config = hotkeyConfig(mode)
         change(&config)
-        settings.hotkeyBindings["dictation"] = config
+        settings.hotkeyBindings[mode] = config
         settings.save()
         NotificationCenter.default.post(name: NSNotification.Name("HotkeysChanged"), object: nil)
     }
@@ -760,13 +829,13 @@ struct OnboardingView: View {
                     Spacer()
                     HotkeyRecorderView(binding: Binding(
                         get: { dictationHotkey.binding },
-                        set: { new in updateDictationHotkey { $0.binding = new } }
+                        set: { new in updateHotkey("dictation") { $0.binding = new } }
                     ))
                 }
 
                 Picker("", selection: Binding(
                     get: { dictationHotkey.activationMode },
-                    set: { new in updateDictationHotkey { $0.activationMode = new } }
+                    set: { new in updateHotkey("dictation") { $0.activationMode = new } }
                 )) {
                     Text("Push-to-talk").tag(ActivationMode.pushToTalk)
                     Text("Toggle").tag(ActivationMode.toggle)
@@ -821,6 +890,67 @@ struct OnboardingView: View {
         }
     }
 
+    // MARK: - Step 5: Quick actions
+
+    private var quickActionsStep: some View {
+        VStack(spacing: 14) {
+            stepHeader(icon: "bolt.circle.fill", color: .orange, title: "Quick Actions")
+
+            Text("A small menu that appears next to your text, so you decide what happens to it.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .font(.callout)
+
+            VStack(spacing: 12) {
+                quickActionRow(mode: "quickAction", title: "Quick Action",
+                               text: "Dictate, then pick what to do with the words: insert as-is, translate, or run one of your own actions.")
+                Divider()
+                quickActionRow(mode: "quickClipboard", title: "Quick Clipboard",
+                               text: "Does the same for text you already copied. Copy something (⌘C), press the hotkey and pick an action.")
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Try it")
+                    .fontWeight(.medium)
+                TextEditor(text: $quickTestText)
+                    .font(.body)
+                    .frame(height: 80)
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+                Text("Select this text and copy it, then press the Quick Clipboard hotkey. Arrow keys choose an action, Return runs it, Esc closes the menu.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("Add your own actions with custom prompts in Settings → Actions.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func quickActionRow(mode: String, title: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).fontWeight(.medium)
+                Spacer()
+                HotkeyRecorderView(binding: Binding(
+                    get: { hotkeyConfig(mode).binding },
+                    set: { new in updateHotkey(mode) { $0.binding = new } }
+                ))
+            }
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     // MARK: - Completion
 
     private var tinyASRSignature: String { "\(tinyASRModel)|\(tinyASRParagraphs)" }
@@ -852,10 +982,10 @@ struct OnboardingView: View {
     /// Why "Get Started" is disabled, and which step fixes it; nil when onboarding can be completed.
     private var completionBlocker: (message: String, action: String, step: Int)? {
         if !permissions.microphoneGranted {
-            return ("Microphone access is required. Grant it on the Permissions step.", "Go to Permissions", 0)
+            return ("Microphone access is required. Grant it on the Permissions step.", "Go to Permissions", 1)
         }
         if engineToSave == nil {
-            return ("No speech engine is set up yet. Enable or download one on the Speech Recognition step.", "Go to Speech Recognition", 1)
+            return ("No speech engine is set up yet. Enable or download one on the Speech Recognition step.", "Go to Speech Recognition", 2)
         }
         return nil
     }
