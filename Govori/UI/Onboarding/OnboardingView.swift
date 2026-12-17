@@ -803,7 +803,7 @@ struct OnboardingView: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                if transcription.state != .ready && transcription.state != .recording && transcription.state != .processing {
+                if !engineLoaded {
                     Label("Set up a speech engine first (Speech Recognition step).", systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.orange)
@@ -825,9 +825,17 @@ struct OnboardingView: View {
 
     private var tinyASRSignature: String { "\(tinyASRModel)|\(tinyASRParagraphs)" }
 
+    /// The engine finished loading. Recording and processing (a test or a hotkey dictation) happen on a loaded engine, so they count too.
+    private var engineLoaded: Bool {
+        switch transcription.state {
+        case .ready, .recording, .processing: true
+        default: false
+        }
+    }
+
     /// The selected engine is loaded; for TinyASR that also means the chosen language bundle and options are the loaded ones.
     private var selectedEngineReady: Bool {
-        guard transcription.state == .ready && transcription.activeEngine == selectedEngine else { return false }
+        guard engineLoaded && transcription.activeEngine == selectedEngine else { return false }
         return selectedEngine != .tinyASR || loadedTinyASR == tinyASRSignature
     }
 
@@ -835,7 +843,7 @@ struct OnboardingView: View {
     /// (they may have enabled one and then browsed other cards).
     private var engineToSave: TranscriptionEngine? {
         if selectedEngineReady { return selectedEngine }
-        if transcription.state == .ready { return transcription.activeEngine }
+        if engineLoaded { return transcription.activeEngine }
         return nil
     }
 
