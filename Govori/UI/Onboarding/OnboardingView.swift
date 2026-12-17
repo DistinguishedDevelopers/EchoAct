@@ -13,6 +13,8 @@ struct OnboardingView: View {
     let onComplete: () -> Void
 
     @State private var step = 0
+    private let lastStep = 3
+    @State private var hotkeyTestText = ""
     @State private var selectedEngine: TranscriptionEngine = .appleSpeech
     /// Engines that finished loading during this onboarding; selecting one again reactivates it without asking to download.
     @State private var preparedEngines: Set<TranscriptionEngine> = []
@@ -59,6 +61,7 @@ struct OnboardingView: View {
                 permissionsStep.tag(0)
                 speechEngineStep.tag(1)
                 llmProviderStep.tag(2)
+                hotkeysStep.tag(3)
             }
             .tabViewStyle(.automatic)
             .frame(height: 540)
@@ -68,7 +71,7 @@ struct OnboardingView: View {
                     Button("Back") { step -= 1 }
                 }
                 Spacer()
-                if step == 2, let reason = completionBlocker {
+                if step == lastStep, let reason = completionBlocker {
                     // Spell out exactly what is missing and offer a way to get there.
                     VStack(alignment: .trailing, spacing: 4) {
                         Text(reason.message)
@@ -79,7 +82,7 @@ struct OnboardingView: View {
                             .buttonStyle(.link)
                     }
                 }
-                if step < 2 {
+                if step < lastStep {
                     Button("Next") { step += 1 }
                         .buttonStyle(.borderedProminent)
                 } else {
@@ -724,6 +727,97 @@ struct OnboardingView: View {
     private func openTranslationSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings") {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: - Step 3: Hotkeys
+
+    private var dictationHotkey: EchoActConfig.HotkeyBindingConfig {
+        settings.hotkeyBindings["dictation"] ?? EchoActConfig.defaultHotkeys["dictation"]!
+    }
+
+    private func updateDictationHotkey(_ change: (inout EchoActConfig.HotkeyBindingConfig) -> Void) {
+        var config = dictationHotkey
+        change(&config)
+        settings.hotkeyBindings["dictation"] = config
+        settings.save()
+        NotificationCenter.default.post(name: NSNotification.Name("HotkeysChanged"), object: nil)
+    }
+
+    private var hotkeysStep: some View {
+        VStack(spacing: 14) {
+            stepHeader(icon: "keyboard.fill", color: .orange, title: "Hotkeys")
+
+            Text("EchoAct listens from the menu bar. Press your hotkey in any app to dictate there; the text is typed where your cursor is.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .font(.callout)
+
+            VStack(spacing: 10) {
+                HStack {
+                    Text("Dictation")
+                        .fontWeight(.medium)
+                    Spacer()
+                    HotkeyRecorderView(binding: Binding(
+                        get: { dictationHotkey.binding },
+                        set: { new in updateDictationHotkey { $0.binding = new } }
+                    ))
+                }
+
+                Picker("", selection: Binding(
+                    get: { dictationHotkey.activationMode },
+                    set: { new in updateDictationHotkey { $0.activationMode = new } }
+                )) {
+                    Text("Push-to-talk").tag(ActivationMode.pushToTalk)
+                    Text("Toggle").tag(ActivationMode.toggle)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Text(dictationHotkey.activationMode == .pushToTalk
+                     ? "Push-to-talk: hold the hotkey while you speak, release it to insert the text. Best for short phrases."
+                     : "Toggle: press the hotkey once to start, press it again to stop. Best for long dictations, since your hands are free.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Try it")
+                    .fontWeight(.medium)
+                TextEditor(text: $hotkeyTestText)
+                    .font(.body)
+                    .frame(height: 90)
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+                    .overlay(alignment: .topLeading) {
+                        if hotkeyTestText.isEmpty {
+                            Text("Click here, then use the hotkey and speak.")
+                                .foregroundStyle(.tertiary)
+                                .padding(12)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                if transcription.state != .ready && transcription.state != .recording && transcription.state != .processing {
+                    Label("Set up a speech engine first (Speech Recognition step).", systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                } else if !permissions.accessibilityGranted {
+                    Label("Without Accessibility access the text is copied instead of typed: press ⌘V to paste it here.", systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Text("Apple Translate, Quick Action and your own actions have their own hotkeys. Change them any time in Settings → Hotkeys.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
     }
 
