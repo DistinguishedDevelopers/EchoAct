@@ -24,6 +24,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     }
 
 
+    /// Opens Settings on a given section (also moves the toolbar selection).
+    func show(section: SettingsSection) {
+        navigation.selectedSection = section
+        show()
+        window?.toolbar?.selectedItemIdentifier = NSToolbarItem.Identifier(section.rawValue)
+    }
+
     func show() {
         if let window, window.isVisible {
             activateWindow(window)
@@ -57,7 +64,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
         let toolbar = NSToolbar(identifier: toolbarIdentifier)
         toolbar.delegate = self
         toolbar.displayMode = .iconAndLabel
-        toolbar.selectedItemIdentifier = NSToolbarItem.Identifier(SettingsSection.general.rawValue)
+        toolbar.selectedItemIdentifier = NSToolbarItem.Identifier(navigation.selectedSection.rawValue)
         newWindow.toolbar = toolbar
         newWindow.toolbarStyle = .preference
 

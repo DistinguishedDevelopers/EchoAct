@@ -199,6 +199,10 @@ final class AppCoordinator {
         settingsController?.show()
     }
 
+    func showSettings(section: SettingsSection) {
+        settingsController?.show(section: section)
+    }
+
     func showHistory() {
         historyController?.show()
     }
