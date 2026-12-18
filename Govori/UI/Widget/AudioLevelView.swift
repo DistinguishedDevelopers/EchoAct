@@ -18,7 +18,8 @@ struct AudioLevelView: View {
                 }
                 .frame(height: 20)
             } else {
-                bars(for: levels)
+                // Fixed-size display (Settings): the newest 30 levels, regardless of how much history exists.
+                bars(for: Array(levels.suffix(30)))
             }
         }
         .frame(height: 20, alignment: .center)

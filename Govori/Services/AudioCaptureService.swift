@@ -7,7 +7,9 @@ import Observation
 final class AudioCaptureService: @unchecked Sendable {
     @MainActor var isRecording = false
     @MainActor var audioLevel: Float = 0
-    @MainActor var audioLevelHistory: [Float] = Array(repeating: 0, count: 30)
+    /// Enough samples to fill the widest level display (the widget and onboarding bubble stretch bars across their width).
+    static let levelHistoryCount = 100
+    @MainActor var audioLevelHistory: [Float] = Array(repeating: 0, count: AudioCaptureService.levelHistoryCount)
     @MainActor var availableDevices: [AVCaptureDevice] = []
 
     /// The unique ID of the selected input device, or nil for system default.
@@ -109,7 +111,7 @@ final class AudioCaptureService: @unchecked Sendable {
             Task { @MainActor [weak self] in
                 self?.audioLevel = level
                 self?.audioLevelHistory.append(level)
-                if (self?.audioLevelHistory.count ?? 0) > 30 {
+                if (self?.audioLevelHistory.count ?? 0) > AudioCaptureService.levelHistoryCount {
                     self?.audioLevelHistory.removeFirst()
                 }
             }
@@ -152,7 +154,7 @@ final class AudioCaptureService: @unchecked Sendable {
         Task { @MainActor in
             self.isRecording = false
             self.audioLevel = 0
-            self.audioLevelHistory = Array(repeating: 0, count: 30)
+            self.audioLevelHistory = Array(repeating: 0, count: AudioCaptureService.levelHistoryCount)
         }
     }
 
