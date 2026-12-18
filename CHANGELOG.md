@@ -4,6 +4,27 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [1.4.0] - 2026-12-17
+
+### Added
+- **Live text for every local engine** — Apple Speech and Parakeet now show your words in the widget while you speak,
+  like TinyASR. For these two the live text is a preview; the final text is produced when you stop. A new setting
+  **Show live text while speaking** (Settings → Audio, on by default) turns it off.
+- **Onboarding overview, progress and two new pages** — a first page explaining what EchoAct does, a step indicator on
+  every page, a **Hotkeys** page (change the dictation hotkey, Push-to-talk vs Toggle explained, a try-it box) and a
+  **Quick Actions** page.
+- The quick action menu greys out custom actions that need an LLM provider until one is configured, and offers a link to
+  Settings → Providers.
+
+### Changed
+- Onboarding recognizes Parakeet and TinyASR models that are already downloaded ("Use … (already downloaded)"), shows
+  ready engines with a green outline, has a widget-style microphone test, and uses the same card layout on the
+  translation page (tick to enable, click a card for its settings; Apple Translate Spanish → English by default).
+- The widget's audio levels fill its full width.
+
+### Fixed
+- **Get Started** is enabled once a microphone and any speech engine are set up, and says why when it is disabled.
+
 ## [1.3.1] - 2026-12-16
 
 ### Changed
