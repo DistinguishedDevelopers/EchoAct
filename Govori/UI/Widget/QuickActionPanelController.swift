@@ -59,6 +59,11 @@ final class QuickActionPanelController {
             },
             onDismiss: { [weak self] in
                 self?.dismiss()
+            },
+            hasLLMProvider: !coordinator.settings.providers.isEmpty,
+            onSetupLLM: { [weak self] in
+                self?.dismiss()
+                coordinator.showSettings(section: .llmProviders)
             }
         )
 
@@ -196,7 +201,7 @@ final class QuickActionPanelController {
     static let shortcutLabels = ["F", "D", "S", "A", "J", "K", "L", ";"]
 
     func selectAction(at index: Int) {
-        guard index >= 0, index < currentActionModes.count else { return }
+        guard index >= 0, index < currentActionModes.count, !selection.disabledIndexes.contains(index) else { return }
         let mode = currentActionModes[index]
         handleAction(text: currentText, mode: mode)
     }
@@ -212,7 +217,8 @@ final class QuickActionPanelController {
         case 124: // Right arrow — newer history
             navigateHistory(direction: -1)
         case 36: // Return/Enter
-            if selection.selectedIndex >= 0, selection.selectedIndex < currentActionModes.count {
+            if selection.selectedIndex >= 0, selection.selectedIndex < currentActionModes.count,
+               !selection.disabledIndexes.contains(selection.selectedIndex) {
                 let mode = currentActionModes[selection.selectedIndex]
                 handleAction(text: currentText, mode: mode)
             }

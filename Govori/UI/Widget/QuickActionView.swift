@@ -7,20 +7,22 @@ final class QuickActionSelection {
     var actionCount: Int = 0
     var displayText: String = ""
     var historyPosition: String?
+    /// Rows that cannot run right now (e.g. LLM actions without a provider); navigation skips them.
+    var disabledIndexes: Set<Int> = []
 
-    func moveUp() {
-        if selectedIndex <= 0 {
-            selectedIndex = actionCount - 1
-        } else {
-            selectedIndex -= 1
-        }
-    }
+    func moveUp() { move(by: -1) }
+    func moveDown() { move(by: 1) }
 
-    func moveDown() {
-        if selectedIndex >= actionCount - 1 {
-            selectedIndex = 0
-        } else {
-            selectedIndex += 1
+    private func move(by step: Int) {
+        guard actionCount > 0 else { return }
+        var index = selectedIndex
+        for _ in 0..<actionCount {
+            if index < 0 { index = step > 0 ? 0 : actionCount - 1 }
+            else { index = (index + step + actionCount) % actionCount }
+            if !disabledIndexes.contains(index) {
+                selectedIndex = index
+                return
+            }
         }
     }
 }
@@ -30,6 +32,9 @@ struct QuickActionView: View {
     let selection: QuickActionSelection
     let onAction: (String) -> Void
     let onDismiss: () -> Void
+    /// Whether an LLM provider is configured; custom actions need one.
+    var hasLLMProvider = true
+    var onSetupLLM: (() -> Void)?
 
     private var allActions: [(mode: String, label: String, icon: String)] {
         var actions: [(String, String, String)] = [
@@ -40,6 +45,11 @@ struct QuickActionView: View {
             actions.append((action.id.uuidString, action.name, "bolt.fill"))
         }
         return actions
+    }
+
+    /// Only the built-in "insert" and Apple Translate rows work without an LLM provider.
+    private func isDisabled(_ mode: String) -> Bool {
+        !hasLLMProvider && mode != "dictation" && mode != "appleTranslate"
     }
 
     var body: some View {
@@ -77,6 +87,22 @@ struct QuickActionView: View {
                 }
             }
 
+            if !hasLLMProvider, !customActions.isEmpty {
+                Button {
+                    onSetupLLM?()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 10))
+                        Text("Set up an LLM provider to use your actions…")
+                            .font(.system(size: 10))
+                    }
+                    .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 8)
+            }
+
             HStack(spacing: 12) {
                 Text("\u{2191}\u{2193} actions  \u{2190}\u{2192} history  \u{21B5} select  esc dismiss")
                     .font(.system(size: 9))
@@ -91,15 +117,17 @@ struct QuickActionView: View {
         .shadow(color: .black.opacity(0.2), radius: 12, x: 0, y: 4)
         .onAppear {
             selection.actionCount = actions.count
+            selection.disabledIndexes = Set(actions.indices.filter { isDisabled(actions[$0].mode) })
         }
     }
 
     private func quickActionRow(label: String, icon: String, mode: String, index: Int, isSelected: Bool) -> some View {
         let shortcutKeys = QuickActionPanelController.shortcutLabels
         let shortcut = index < shortcutKeys.count ? shortcutKeys[index] : nil
+        let disabled = isDisabled(mode)
 
         return Button {
-            onAction(mode)
+            if !disabled { onAction(mode) }
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: icon)
@@ -108,7 +136,10 @@ struct QuickActionView: View {
                 Text(label)
                     .font(.system(size: 12))
                 Spacer()
-                if let shortcut {
+                if disabled {
+                    Text("Needs an LLM provider")
+                        .font(.system(size: 9))
+                } else if let shortcut {
                     Text(shortcut)
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(isSelected ? .white.opacity(0.7) : .primary.opacity(0.3))
@@ -126,12 +157,13 @@ struct QuickActionView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(isSelected ? .white : .primary)
+        .opacity(disabled ? 0.4 : 1)
         .background(
             RoundedRectangle(cornerRadius: 5)
                 .fill(isSelected ? Color.accentColor : Color.clear)
         )
         .onHover { hovering in
-            if hovering {
+            if hovering, !disabled {
                 selection.selectedIndex = index
             }
         }
