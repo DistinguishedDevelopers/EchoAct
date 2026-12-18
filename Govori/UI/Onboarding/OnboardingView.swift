@@ -15,6 +15,7 @@ struct OnboardingView: View {
     @State private var step = 0
     private let stepTitles = ["Overview", "Permissions", "Speech Recognition", "Translation", "Hotkeys", "Quick Actions"]
     private var lastStep: Int { stepTitles.count - 1 }
+    @State private var quickDictationText = ""
     @State private var quickTestText = "Hola, ¿cómo estás? Hoy vamos a probar las acciones rápidas de EchoAct."
     @State private var hotkeyTestText = ""
     @State private var selectedEngine: TranscriptionEngine = .appleSpeech
@@ -902,30 +903,26 @@ struct OnboardingView: View {
                 .font(.callout)
 
             VStack(spacing: 12) {
-                quickActionRow(mode: "quickAction", title: "Quick Action",
-                               text: "Dictate, then pick what to do with the words: insert as-is, translate, or run one of your own actions.")
+                quickActionRow(
+                    mode: "quickAction", title: "Quick Action",
+                    text: "Dictate, then pick what to do with the words: insert as-is, translate, or run one of your own actions. Click in the box, press the hotkey and speak.",
+                    sample: $quickDictationText,
+                    placeholder: "The result of the action you pick appears here."
+                )
                 Divider()
-                quickActionRow(mode: "quickClipboard", title: "Quick Clipboard",
-                               text: "Does the same for text you already copied. Copy something (⌘C), press the hotkey and pick an action.")
+                quickActionRow(
+                    mode: "quickClipboard", title: "Quick Clipboard",
+                    text: "Does the same for text you already copied. Select the text below and copy it (⌘C), then press the hotkey and pick an action. The result goes where your cursor is, or to the clipboard if it can't be typed.",
+                    sample: $quickTestText,
+                    placeholder: ""
+                )
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Try it")
-                    .fontWeight(.medium)
-                TextEditor(text: $quickTestText)
-                    .font(.body)
-                    .frame(height: 80)
-                    .scrollContentBackground(.hidden)
-                    .padding(6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
-                Text("Select this text and copy it, then press the Quick Clipboard hotkey. Arrow keys choose an action, Return runs it, Esc closes the menu.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("In the menu: arrow keys choose an action, Return runs it, Esc closes it.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
 
             Text("Add your own actions with custom prompts in Settings → Actions.")
                 .font(.callout)
@@ -934,7 +931,7 @@ struct OnboardingView: View {
         }
     }
 
-    private func quickActionRow(mode: String, title: String, text: String) -> some View {
+    private func quickActionRow(mode: String, title: String, text: String, sample: Binding<String>, placeholder: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title).fontWeight(.medium)
@@ -948,6 +945,21 @@ struct OnboardingView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: sample)
+                .font(.body)
+                .frame(height: 56)
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+                .overlay(alignment: .topLeading) {
+                    if sample.wrappedValue.isEmpty {
+                        Text(placeholder)
+                            .foregroundStyle(.tertiary)
+                            .padding(12)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
     }
 
