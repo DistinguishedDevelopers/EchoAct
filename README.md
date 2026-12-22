@@ -49,6 +49,7 @@ All hotkeys are fully customizable in Settings.
 
 - macOS 14 Sonoma or later
 - Apple Silicon required for Parakeet TDT (Apple Speech engine works on Intel too)
+- Two downloads: **Apple Silicon** (smaller, M1 and later) and **Universal** (also runs on Intel Macs)
 
 ## Building from Source
 
