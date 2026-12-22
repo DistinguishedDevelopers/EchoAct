@@ -4,6 +4,12 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [Unreleased]
+
+### Changed
+- Releases now include two downloads: a smaller **Apple Silicon** build and the **Universal** build for Intel Macs.
+- The widget's audio levels fill its whole width.
+
 ## [1.4.0] - 2026-12-17
 
 ### Added

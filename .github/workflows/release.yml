@@ -22,6 +22,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "DMG_NAME=EchoAct-$VERSION-macOS-universal.dmg" >> "$GITHUB_ENV"
+          echo "DMG_ARM_NAME=EchoAct-$VERSION-macOS-apple-silicon.dmg" >> "$GITHUB_ENV"
           echo "PLUGIN_NAME=EchoAct-Parakeet-$VERSION-macOS-universal.dylib" >> "$GITHUB_ENV"
 
       - name: Import Developer ID certificate
@@ -30,44 +31,36 @@ jobs:
           p12-file-base64: ${{ secrets.DEVELOPER_ID_P12 }}
           p12-password: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
 
-      - name: Build & Archive
+      - name: Build, export and package both editions
         run: |
-          xcodebuild archive \
-            -project EchoAct.xcodeproj \
-            -scheme Govori \
-            -configuration Release \
-            -archivePath build/EchoAct.xcarchive \
-            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} \
-            -allowProvisioningUpdates
-
-      - name: Export app
-        run: |
-          xcodebuild -exportArchive \
-            -archivePath build/EchoAct.xcarchive \
-            -exportPath build/export \
-            -exportOptionsPlist ExportOptions.plist
-
-      - name: Create DMG
-        run: |
-          mkdir -p build/dmg
-          cp -r "build/export/EchoAct.app" build/dmg/
-          ln -s /Applications build/dmg/Applications
-          hdiutil create \
-            -volname "EchoAct" \
-            -srcfolder build/dmg \
-            -ov -format UDZO \
-            "build/$DMG_NAME"
-
-      - name: Notarize DMG
-        run: |
-          xcrun notarytool submit "build/$DMG_NAME" \
-            --apple-id "${{ secrets.APPLE_ID }}" \
-            --password "${{ secrets.APPLE_APP_PASSWORD }}" \
-            --team-id "${{ secrets.APPLE_TEAM_ID }}" \
-            --wait
-
-      - name: Staple notarization
-        run: xcrun stapler staple "build/$DMG_NAME"
+          # Two editions: universal (Apple Silicon + Intel) and a smaller Apple Silicon-only one.
+          build_edition() {
+            NAME="$1"; ARCH_LIST="$2"; DMG="$3"
+            xcodebuild archive \
+              -project EchoAct.xcodeproj \
+              -scheme Govori \
+              -configuration Release \
+              -archivePath "build/$NAME/EchoAct.xcarchive" \
+              DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} \
+              ARCHS="$ARCH_LIST" ONLY_ACTIVE_ARCH=NO \
+              -allowProvisioningUpdates
+            xcodebuild -exportArchive \
+              -archivePath "build/$NAME/EchoAct.xcarchive" \
+              -exportPath "build/$NAME/export" \
+              -exportOptionsPlist ExportOptions.plist
+            mkdir -p "build/$NAME/dmg"
+            cp -r "build/$NAME/export/EchoAct.app" "build/$NAME/dmg/"
+            ln -s /Applications "build/$NAME/dmg/Applications"
+            hdiutil create -volname "EchoAct" -srcfolder "build/$NAME/dmg" -ov -format UDZO "build/$DMG"
+            xcrun notarytool submit "build/$DMG" \
+              --apple-id "${{ secrets.APPLE_ID }}" \
+              --password "${{ secrets.APPLE_APP_PASSWORD }}" \
+              --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+              --wait
+            xcrun stapler staple "build/$DMG"
+          }
+          build_edition universal "arm64 x86_64" "$DMG_NAME"
+          build_edition apple-silicon "arm64" "$DMG_ARM_NAME"
 
       - name: Build, sign and notarize Parakeet plugin
         run: |
@@ -89,10 +82,11 @@ jobs:
       - name: Prepare release notes
         run: |
           NOTES=build/release-notes.md
-          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${DMG_NAME}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
           {
             echo "### Download"
-            echo "- [macOS (Universal) — Apple Silicon & Intel](${URL})"
+            echo "- [macOS (Apple Silicon)](${BASE}/${DMG_ARM_NAME}) — smaller download, for M1 and later"
+            echo "- [macOS (Universal)](${BASE}/${DMG_NAME}) — Apple Silicon & Intel"
             echo
             # This version's section from CHANGELOG.md (up to the next "## [" heading)
             awk -v v="$VERSION" '
@@ -116,6 +110,7 @@ jobs:
           prerelease: false
           files: |
             build/${{ env.DMG_NAME }}
+            build/${{ env.DMG_ARM_NAME }}
             build/${{ env.PLUGIN_NAME }}
             build/${{ env.PLUGIN_NAME }}.sha256
           body_path: build/release-notes.md
