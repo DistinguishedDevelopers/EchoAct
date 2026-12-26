@@ -119,6 +119,8 @@ final class QuickActionPanelController {
         // Auto-dismiss after 15 seconds if no action taken
         autoDismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(15))
+            // A cancelled sleep returns early; only dismiss when the full time really passed.
+            guard !Task.isCancelled else { return }
             self?.dismiss()
         }
     }
@@ -127,6 +129,7 @@ final class QuickActionPanelController {
         autoDismissTask?.cancel()
         autoDismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
             self?.dismiss()
         }
     }
@@ -281,6 +284,7 @@ final class QuickActionPanelController {
 
         // Reading aloud keeps the menu open so the text can be heard again or more slowly.
         if mode == Self.speakMode || mode == Self.speakSlowMode {
+            print("🔊 Quick menu: \(mode), \(text.count) chars")
             SpeechReader.shared.speak(text, slow: mode == Self.speakSlowMode, voiceID: coordinator.settings.readAloudVoiceID)
             restartAutoDismiss(seconds: 60)
             return

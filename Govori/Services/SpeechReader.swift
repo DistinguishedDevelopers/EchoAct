@@ -11,6 +11,11 @@ final class SpeechReader: NSObject {
 
     private let synthesizer = AVSpeechSynthesizer()
 
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
     /// Speaks `text`, replacing anything already being read. `voiceID` nil/unknown picks the best English voice.
     func speak(_ text: String, slow: Bool = false, voiceID: String? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -19,6 +24,7 @@ final class SpeechReader: NSObject {
         let utterance = AVSpeechUtterance(string: trimmed)
         utterance.voice = Self.resolveVoice(identifier: voiceID)
         utterance.rate = slow ? Self.slowRate : AVSpeechUtteranceDefaultSpeechRate
+        print("🔊 Read aloud: \(trimmed.count) chars, voice \(utterance.voice?.name ?? "nil"), rate \(utterance.rate)")
         synthesizer.speak(utterance)
     }
 
@@ -67,5 +73,17 @@ final class SpeechReader: NSObject {
         if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension") {
             NSWorkspace.shared.open(url)
         }
+    }
+}
+
+extension SpeechReader: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        print("🔊 Read aloud started")
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        print("🔊 Read aloud finished")
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        print("🔊 Read aloud cancelled")
     }
 }
