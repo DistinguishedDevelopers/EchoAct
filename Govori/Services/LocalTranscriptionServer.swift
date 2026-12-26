@@ -72,7 +72,11 @@ final class LocalTranscriptionServer {
             print("Local server failed: \(error)")
             listener.cancel()
             self.listener = nil
-            status = .failed(error.localizedDescription)
+            if case .posix(let code) = error, code == .EADDRINUSE {
+                status = .failed("Port \(port) is already used by another app. Choose a different port.")
+            } else {
+                status = .failed(error.localizedDescription)
+            }
         default:
             break
         }
