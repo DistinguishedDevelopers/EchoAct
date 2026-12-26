@@ -4,6 +4,14 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [Unreleased]
+
+### Added
+- **Local server** (Settings → Server, off by default) — other devices on your network can send audio to this Mac and
+  get the text back from the selected speech engine. `POST /v1/audio/transcriptions` accepts a Whisper-style multipart
+  upload or a raw audio body and needs an access token. The reply is `{"text": "..."}`, or plain text with
+  `response_format=text`.
+
 ## [1.4.1] - 2026-12-21
 
 ### Changed

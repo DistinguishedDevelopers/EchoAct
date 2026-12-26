@@ -136,6 +136,17 @@ final class SettingsService {
         didSet { UserDefaults.standard.set(widgetAutoHide, forKey: "widgetAutoHide") }
     }
 
+    /// Local network transcription server (see `LocalTranscriptionServer`). Off by default.
+    var localServerEnabled: Bool {
+        didSet { UserDefaults.standard.set(localServerEnabled, forKey: "localServerEnabled") }
+    }
+    var localServerPort: Int {
+        didSet { UserDefaults.standard.set(localServerPort, forKey: "localServerPort") }
+    }
+    var localServerToken: String {
+        didSet { UserDefaults.standard.set(localServerToken, forKey: "localServerToken") }
+    }
+
     private let configURL: URL
 
     /// Resolve the provider config for a given provider name, falling back to default then first available.
@@ -198,6 +209,9 @@ final class SettingsService {
         self.widgetCollapseDelay = defaults.object(forKey: "widgetCollapseDelay") == nil ? 3.0 : defaults.double(forKey: "widgetCollapseDelay")
         self.widgetIdleIcon = defaults.string(forKey: "widgetIdleIcon") ?? ""
         self.widgetRecordingIcon = defaults.string(forKey: "widgetRecordingIcon") ?? ""
+        self.localServerEnabled = defaults.bool(forKey: "localServerEnabled")
+        self.localServerPort = defaults.object(forKey: "localServerPort") == nil ? 8765 : defaults.integer(forKey: "localServerPort")
+        self.localServerToken = defaults.string(forKey: "localServerToken") ?? ""
         self.widgetAutoHide = defaults.object(forKey: "widgetAutoHide") == nil ? true : defaults.bool(forKey: "widgetAutoHide")
     }
 
