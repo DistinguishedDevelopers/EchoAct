@@ -45,6 +45,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
             audio: coordinator.audio,
             transcription: coordinator.transcription,
             llm: coordinator.llm,
+            server: coordinator.localServer,
             navigation: navigation
         )
 

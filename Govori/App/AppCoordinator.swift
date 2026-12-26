@@ -37,6 +37,10 @@ final class AppCoordinator {
     private var historyController: HistoryWindowController?
     private var onboardingController: OnboardingWindowController?
     private var activeSession: RecordingSession?
+    private(set) lazy var localServer = LocalTranscriptionServer { [weak self] url in
+        guard let self else { throw TranscriptionError.modelNotLoaded }
+        return try await self.transcription.transcribeForServer(url: url)
+    }
     private var toggleRecordingActive: [ModeID: Bool] = [:]
 
     func start() {
@@ -69,6 +73,15 @@ final class AppCoordinator {
                 print("🔄 Hotkeys changed, re-registering...")
                 self.hotkeys.registerHotkeys(from: self.settings)
             }
+        }
+
+        applyLocalServerSettings()
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("LocalServerChanged"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.applyLocalServerSettings() }
         }
 
         // Listen for LLM provider changes
@@ -193,6 +206,17 @@ final class AppCoordinator {
         guard let modeID = ModeID.resolve(from: mode, settings: settings) else { return }
         guard modeID.needsRecording else { return }
         stopAndProcess(modeID: modeID)
+    }
+
+    /// Starts, restarts or stops the local network server to match the settings.
+    func applyLocalServerSettings() {
+        guard settings.localServerEnabled else {
+            localServer.stop()
+            return
+        }
+        if settings.localServerToken.isEmpty { settings.localServerToken = LocalTranscriptionServer.generateToken() }
+        let port = UInt16(clamping: settings.localServerPort)
+        localServer.start(port: port, token: settings.localServerToken)
     }
 
     func showSettings() {
