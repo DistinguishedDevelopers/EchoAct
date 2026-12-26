@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import ServiceManagement
 #if canImport(Translation)
 @preconcurrency import Translation
@@ -15,6 +16,48 @@ struct GeneralSettingsView: View {
     @State private var downloadSourceLang: String = "auto"
     @State private var downloadTargetLang: String = "en"
     @State private var downloadError: String?
+
+    // MARK: - Read aloud
+
+    @State private var englishVoices: [AVSpeechSynthesisVoice] = []
+
+    private var readAloudSection: some View {
+        Section("Read Aloud") {
+            Picker("Voice", selection: $settings.readAloudVoiceID) {
+                Text("Automatic (best English voice)").tag("")
+                ForEach(englishVoices, id: \.identifier) { voice in
+                    Text("\(voice.name) · \(SpeechReader.qualityName(voice.quality)) · \(voice.language)").tag(voice.identifier)
+                }
+            }
+            HStack {
+                Button("Preview") {
+                    SpeechReader.shared.speak("Hello! This is how I sound when reading your text aloud.",
+                                              voiceID: settings.readAloudVoiceID)
+                }
+                Button("Slowly") {
+                    SpeechReader.shared.speak("Hello! This is how I sound when reading your text aloud.",
+                                              slow: true, voiceID: settings.readAloudVoiceID)
+                }
+            }
+            if !SpeechReader.hasHighQualityEnglishVoice || englishVoices.allSatisfy({ $0.quality == .default }) {
+                Text("Only the basic voices are installed. Enhanced and Premium voices sound much more natural. macOS cannot download them from inside an app: open System Settings → Accessibility → Spoken Content → System voice, choose Manage Voices… and download an English voice marked Enhanced or Premium. It will show up here automatically.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Open Accessibility Settings…") { SpeechReader.openVoiceSettings() }
+            } else {
+                Text("Pick \"Read aloud\" in the quick action menu (Quick Clipboard hotkey) to hear copied text.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { englishVoices = SpeechReader.englishVoices() }
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+            englishVoices = SpeechReader.englishVoices()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            englishVoices = SpeechReader.englishVoices()
+        }
+    }
 
     private func iconField(_ title: String, text: Binding<String>, presets: [String]) -> some View {
         LabeledContent(title) {
@@ -76,6 +119,8 @@ Section("History") {
             }
 
             translationSection
+
+            readAloudSection
 
             Section("Widget") {
                 Toggle("Show floating widget", isOn: $settings.widgetVisible)

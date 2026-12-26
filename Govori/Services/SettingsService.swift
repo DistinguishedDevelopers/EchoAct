@@ -136,6 +136,11 @@ final class SettingsService {
         didSet { UserDefaults.standard.set(widgetAutoHide, forKey: "widgetAutoHide") }
     }
 
+    /// Voice used by "Read aloud"; empty = the best installed English voice.
+    var readAloudVoiceID: String {
+        didSet { UserDefaults.standard.set(readAloudVoiceID, forKey: "readAloudVoiceID") }
+    }
+
     private let configURL: URL
 
     /// Resolve the provider config for a given provider name, falling back to default then first available.
@@ -198,6 +203,7 @@ final class SettingsService {
         self.widgetCollapseDelay = defaults.object(forKey: "widgetCollapseDelay") == nil ? 3.0 : defaults.double(forKey: "widgetCollapseDelay")
         self.widgetIdleIcon = defaults.string(forKey: "widgetIdleIcon") ?? ""
         self.widgetRecordingIcon = defaults.string(forKey: "widgetRecordingIcon") ?? ""
+        self.readAloudVoiceID = defaults.string(forKey: "readAloudVoiceID") ?? ""
         self.widgetAutoHide = defaults.object(forKey: "widgetAutoHide") == nil ? true : defaults.bool(forKey: "widgetAutoHide")
     }
 
