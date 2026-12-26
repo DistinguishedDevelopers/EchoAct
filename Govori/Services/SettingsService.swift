@@ -210,7 +210,7 @@ final class SettingsService {
         self.widgetIdleIcon = defaults.string(forKey: "widgetIdleIcon") ?? ""
         self.widgetRecordingIcon = defaults.string(forKey: "widgetRecordingIcon") ?? ""
         self.localServerEnabled = defaults.bool(forKey: "localServerEnabled")
-        self.localServerPort = defaults.object(forKey: "localServerPort") == nil ? 8765 : defaults.integer(forKey: "localServerPort")
+        self.localServerPort = defaults.object(forKey: "localServerPort") == nil ? 47653 : defaults.integer(forKey: "localServerPort")
         self.localServerToken = defaults.string(forKey: "localServerToken") ?? ""
         self.widgetAutoHide = defaults.object(forKey: "widgetAutoHide") == nil ? true : defaults.bool(forKey: "widgetAutoHide")
     }
