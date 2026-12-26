@@ -4,6 +4,13 @@ All notable changes to EchoAct are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/DistinguishedDevelopers/EchoAct/releases) page.
 
+## [Unreleased]
+
+### Added
+- **Read aloud** — the quick action menu has *Read aloud* (R) and *Read slowly* (T) rows that speak the text with the
+  system voice. The menu stays open so you can hear it again or slower. Settings → General → Read Aloud picks the voice
+  (Enhanced and Premium voices sound best) and has a preview.
+
 ## [1.4.1] - 2026-12-21
 
 ### Changed

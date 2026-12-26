@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9D6B22F03FC8B10200BBC022 /* SpeechReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6B22F03FC8B10200BBC021 /* SpeechReader.swift */; };
 		9D6B22F03FC8B10200BBC002 /* ParakeetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6B22F03FC8B10200BBC001 /* ParakeetPlugin.swift */; };
 		9D6B22F03FC8B10200BBC004 /* AudioResampling.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6B22F03FC8B10200BBC003 /* AudioResampling.swift */; };
 		9D6B22F03FC8B10200BBC006 /* ParakeetPluginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6B22F03FC8B10200BBC005 /* ParakeetPluginTests.swift */; };
@@ -81,6 +82,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		9D6B22F03FC8B10200BBC021 /* SpeechReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechReader.swift; sourceTree = "<group>"; };
 		9D6B22F03FC8B10200BBC001 /* ParakeetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetPlugin.swift; sourceTree = "<group>"; };
 		9D6B22F03FC8B10200BBC003 /* AudioResampling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioResampling.swift; sourceTree = "<group>"; };
 		9D6B22F03FC8B10200BBC005 /* ParakeetPluginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParakeetPluginTests.swift; sourceTree = "<group>"; };
@@ -236,6 +238,7 @@
 				8D9657F12FA410CF00648F4A /* RecordingSession.swift */,
 				8D9657F52FA44D6900648F4A /* ModeHandler.swift */,
 				9D6B22F03FC8B10200BBC001 /* ParakeetPlugin.swift */,
+				9D6B22F03FC8B10200BBC021 /* SpeechReader.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -493,6 +496,7 @@
 				A63FE6E105F612AE378775DD /* LLMProviderConfig.swift in Sources */,
 				6AAA4C3FF175AD3442C28782 /* LLMService.swift in Sources */,
 				9D6B22F03FC8B10200BBC002 /* ParakeetPlugin.swift in Sources */,
+				9D6B22F03FC8B10200BBC022 /* SpeechReader.swift in Sources */,
 				9D6B22F03FC8B10200BBC004 /* AudioResampling.swift in Sources */,
 				E04DD33CFE856D7F10F37895 /* LLMSettingsView.swift in Sources */,
 				B7444C85DD118A4E0987D71E /* MenuBarController.swift in Sources */,
