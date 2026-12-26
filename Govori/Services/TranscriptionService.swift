@@ -247,32 +247,7 @@ final class TranscriptionService {
     func transcribeFile(url: URL) async -> String? {
         state = .processing
         do {
-            let text: String
-            switch activeEngine {
-            case .fluidAudio:
-                let samples = try AudioResampling.samples(fromFile: url)
-                guard let parakeetBridge else { throw TranscriptionError.modelNotLoaded }
-                text = try await parakeetBridge.transcribe(samples: samples)
-            case .appleSpeech:
-                text = try await appleSpeechActor.transcribeFile(url: url)
-            case .tinyASR:
-                let samples = try AudioResampling.samples(fromFile: url)
-                text = try await tinyASRActor.transcribe(samples: samples, languages: TinyASRModel.languages)
-            case .apiProvider:
-                let audioData = try Data(contentsOf: url)
-                switch apiFormat {
-                case .whisper:
-                    text = try await sendToWhisperAPI(audioData: audioData, filename: url.lastPathComponent)
-                case .chatCompletions:
-                    text = try await sendToChatCompletionsAPI(audioData: audioData)
-                case .assemblyAI:
-                    text = try await sendToAssemblyAI(audioData: audioData)
-                }
-            case nil:
-                state = .error("No transcription engine available")
-                return nil
-            }
-
+            let text = try await transcribeAudioFile(url: url)
             lastTranscription = text
             detectedLanguage = detectLanguage(text)
             state = .ready
@@ -280,6 +255,47 @@ final class TranscriptionService {
         } catch {
             state = .error(error.localizedDescription)
             return nil
+        }
+    }
+
+    enum RemoteTranscriptionError: Error {
+        /// Dictation or another job is using the engine right now.
+        case busy
+    }
+
+    /// Transcribes an uploaded file for the local server. Leaves history, the widget text and the engine state alone
+    /// (apart from marking the engine busy while it works), and refuses while the engine is not idle.
+    func transcribeForServer(url: URL) async throws -> String {
+        guard state == .ready else { throw RemoteTranscriptionError.busy }
+        state = .processing
+        defer { if state == .processing { state = .ready } }
+        return try await transcribeAudioFile(url: url)
+    }
+
+    /// Runs the active engine over an audio file of any supported format.
+    private func transcribeAudioFile(url: URL) async throws -> String {
+        switch activeEngine {
+        case .fluidAudio:
+            let samples = try AudioResampling.samples(fromFile: url)
+            guard let parakeetBridge else { throw TranscriptionError.modelNotLoaded }
+            return try await parakeetBridge.transcribe(samples: samples)
+        case .appleSpeech:
+            return try await appleSpeechActor.transcribeFile(url: url)
+        case .tinyASR:
+            let samples = try AudioResampling.samples(fromFile: url)
+            return try await tinyASRActor.transcribe(samples: samples, languages: TinyASRModel.languages)
+        case .apiProvider:
+            let audioData = try Data(contentsOf: url)
+            switch apiFormat {
+            case .whisper:
+                return try await sendToWhisperAPI(audioData: audioData, filename: url.lastPathComponent)
+            case .chatCompletions:
+                return try await sendToChatCompletionsAPI(audioData: audioData)
+            case .assemblyAI:
+                return try await sendToAssemblyAI(audioData: audioData)
+            }
+        case nil:
+            throw TranscriptionError.apiFailed("No transcription engine available")
         }
     }
 

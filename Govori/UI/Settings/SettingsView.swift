@@ -6,6 +6,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case audio = "Audio"
     case llmProviders = "Providers"
     case customActions = "Actions"
+    case server = "Server"
     case about = "About"
 
     var id: String { rawValue }
@@ -17,6 +18,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .audio: return "mic"
         case .llmProviders: return "brain"
         case .customActions: return "bolt"
+        case .server: return "network"
         case .about: return "info.circle"
         }
     }
@@ -34,6 +36,7 @@ struct SettingsView: View {
     var audio: AudioCaptureService
     var transcription: TranscriptionService
     var llm: LLMService
+    var server: LocalTranscriptionServer
     var navigation: SettingsNavigation
 
     var body: some View {
@@ -54,6 +57,8 @@ struct SettingsView: View {
             LLMSettingsView(settings: settings)
         case .customActions:
             CustomActionsView(settings: settings, llm: llm)
+        case .server:
+            LocalServerSettingsView(settings: settings, server: server)
         case .about:
             AboutView(transcription: transcription)
         }
