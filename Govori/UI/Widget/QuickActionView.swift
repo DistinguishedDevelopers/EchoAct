@@ -44,12 +44,16 @@ struct QuickActionView: View {
         for action in customActions {
             actions.append((action.id.uuidString, action.name, "bolt.fill"))
         }
+        // Reading aloud needs no LLM; the menu stays open so it can be repeated or slowed down.
+        actions.append((QuickActionPanelController.speakMode, "Read aloud", "speaker.wave.2.fill"))
+        actions.append((QuickActionPanelController.speakSlowMode, "Read slowly", "tortoise.fill"))
         return actions
     }
 
     /// Only the built-in "insert" and Apple Translate rows work without an LLM provider.
     private func isDisabled(_ mode: String) -> Bool {
         !hasLLMProvider && mode != "dictation" && mode != "appleTranslate"
+            && mode != QuickActionPanelController.speakMode && mode != QuickActionPanelController.speakSlowMode
     }
 
     var body: some View {
@@ -123,7 +127,7 @@ struct QuickActionView: View {
 
     private func quickActionRow(label: String, icon: String, mode: String, index: Int, isSelected: Bool) -> some View {
         let shortcutKeys = QuickActionPanelController.shortcutLabels
-        let shortcut = index < shortcutKeys.count ? shortcutKeys[index] : nil
+        let shortcut = QuickActionPanelController.fixedShortcutLabels[mode] ?? (index < shortcutKeys.count ? shortcutKeys[index] : nil)
         let disabled = isDisabled(mode)
 
         return Button {

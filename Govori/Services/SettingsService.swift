@@ -136,6 +136,10 @@ final class SettingsService {
         didSet { UserDefaults.standard.set(widgetAutoHide, forKey: "widgetAutoHide") }
     }
 
+    /// Voice used by "Read aloud"; empty = the best installed English voice.
+    var readAloudVoiceID: String {
+        didSet { UserDefaults.standard.set(readAloudVoiceID, forKey: "readAloudVoiceID") }
+    }
     /// Local network transcription server (see `LocalTranscriptionServer`). Off by default.
     var localServerEnabled: Bool {
         didSet { UserDefaults.standard.set(localServerEnabled, forKey: "localServerEnabled") }
@@ -209,6 +213,7 @@ final class SettingsService {
         self.widgetCollapseDelay = defaults.object(forKey: "widgetCollapseDelay") == nil ? 3.0 : defaults.double(forKey: "widgetCollapseDelay")
         self.widgetIdleIcon = defaults.string(forKey: "widgetIdleIcon") ?? ""
         self.widgetRecordingIcon = defaults.string(forKey: "widgetRecordingIcon") ?? ""
+        self.readAloudVoiceID = defaults.string(forKey: "readAloudVoiceID") ?? ""
         self.localServerEnabled = defaults.bool(forKey: "localServerEnabled")
         self.localServerPort = defaults.object(forKey: "localServerPort") == nil ? 47653 : defaults.integer(forKey: "localServerPort")
         self.localServerToken = defaults.string(forKey: "localServerToken") ?? ""

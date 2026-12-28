@@ -20,6 +20,13 @@ final class QuickActionPanelController {
     private var historyTexts: [String] = []  // [0] = current, [1..] = older history
     private var historyIndex: Int = 0
 
+    /// Modes handled by the panel itself (not the coordinator); the panel stays open after them.
+    static let speakMode = "speak"
+    static let speakSlowMode = "speakSlow"
+    /// Fixed shortcut keys for the read-aloud rows, so they do not shift the letters of other actions.
+    static let fixedShortcutLabels: [String: String] = [speakMode: "R", speakSlowMode: "T"]
+    private static let fixedShortcutKeyCodes: [Int64: String] = [15: speakMode, 17: speakSlowMode] // R, T
+
     // CGEventTap for intercepting keyboard events
     private nonisolated(unsafe) var eventTap: CFMachPort?
     private nonisolated(unsafe) var runLoopSource: CFRunLoopSource?
@@ -49,6 +56,7 @@ final class QuickActionPanelController {
         for action in coordinator.settings.customActions {
             currentActionModes.append(action.id.uuidString)
         }
+        currentActionModes.append(contentsOf: [Self.speakMode, Self.speakSlowMode])
 
         let view = QuickActionView(
             customActions: coordinator.settings.customActions,
@@ -111,11 +119,23 @@ final class QuickActionPanelController {
         // Auto-dismiss after 15 seconds if no action taken
         autoDismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(15))
+            // A cancelled sleep returns early; only dismiss when the full time really passed.
+            guard !Task.isCancelled else { return }
+            self?.dismiss()
+        }
+    }
+
+    private func restartAutoDismiss(seconds: Double) {
+        autoDismissTask?.cancel()
+        autoDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
             self?.dismiss()
         }
     }
 
     func dismiss() {
+        SpeechReader.shared.stop()
         autoDismissTask?.cancel()
         autoDismissTask = nil
         removeEventTap()
@@ -158,10 +178,19 @@ final class QuickActionPanelController {
                     break
                 }
 
+                // Fixed keys for the read-aloud rows
+                if let mode = QuickActionPanelController.fixedShortcutKeyCodes[keyCode] {
+                    Task { @MainActor in
+                        controller.selectMode(mode)
+                    }
+                    return nil
+                }
+
                 // Quick-select shortcut keys (home row)
                 let shortcutKeys: [Int64] = [3, 2, 1, 0, 38, 40, 37, 41] // F D S A J K L ;
                 if let index = shortcutKeys.firstIndex(of: keyCode),
-                   index < controller.currentActionModes.count {
+                   index < controller.currentActionModes.count,
+                   !QuickActionPanelController.fixedShortcutLabels.keys.contains(controller.currentActionModes[index]) {
                     Task { @MainActor in
                         controller.selectAction(at: index)
                     }
@@ -199,6 +228,11 @@ final class QuickActionPanelController {
 
     /// Shortcut keys displayed next to each action row
     static let shortcutLabels = ["F", "D", "S", "A", "J", "K", "L", ";"]
+
+    func selectMode(_ mode: String) {
+        guard let index = currentActionModes.firstIndex(of: mode) else { return }
+        selectAction(at: index)
+    }
 
     func selectAction(at index: Int) {
         guard index >= 0, index < currentActionModes.count, !selection.disabledIndexes.contains(index) else { return }
@@ -247,6 +281,14 @@ final class QuickActionPanelController {
 
     private func handleAction(text: String, mode: String) {
         guard let coordinator else { return }
+
+        // Reading aloud keeps the menu open so the text can be heard again or more slowly.
+        if mode == Self.speakMode || mode == Self.speakSlowMode {
+            print("🔊 Quick menu: \(mode), \(text.count) chars")
+            SpeechReader.shared.speak(text, slow: mode == Self.speakSlowMode, voiceID: coordinator.settings.readAloudVoiceID)
+            restartAutoDismiss(seconds: 60)
+            return
+        }
         dismiss()
 
         if mode == "dictation" {

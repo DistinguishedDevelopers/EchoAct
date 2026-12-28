@@ -7,6 +7,9 @@ Releases before 1.1.0 are listed on the [GitHub Releases](https://github.com/Dis
 ## [Unreleased]
 
 ### Added
+- **Read aloud** — the quick action menu has *Read aloud* (R) and *Read slowly* (T) rows that speak the text with the
+  system voice. The menu stays open so you can hear it again or slower. Settings → General → Read Aloud picks the voice
+  (Enhanced and Premium voices sound best) and has a preview.
 - **Local server** (Settings → Server, off by default) — other devices on your network can send audio to this Mac and
   get the text back from the selected speech engine. `POST /v1/audio/transcriptions` accepts a Whisper-style multipart
   upload or a raw audio body and needs an access token. The reply is `{"text": "..."}`, or plain text with
